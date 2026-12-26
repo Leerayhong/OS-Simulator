@@ -20,9 +20,11 @@ function readJobs() {
 
     return jobs;
 }
-function runFCFS(jobs) {
+function runSchedule(jobs, algorithm) {
 
-    jobs.sort((a, b) => a.arrival - b.arrival);
+    const remaining = jobs.slice();
+
+    remaining.sort((a, b) => a.arrival - b.arrival);
 
     let time = 0;
     let totalWait = 0;
@@ -30,9 +32,19 @@ function runFCFS(jobs) {
     result.textContent = "";
     chart.replaceChildren();
 
-    for (const job of jobs) {
+    while (remaining.length > 0) {
 
-        const start = Math.max(time, job.arrival);
+        const start = Math.max(time, remaining[0].arrival);
+
+        let index = 0;
+
+        if (algorithm === "SJF") {
+            index = findSJFIndex(remaining, start);
+        }
+
+        const job = remaining[index];
+
+        remaining.splice(index, 1);
         const end = start + job.burst;
         const wait = start - job.arrival;
 
@@ -58,7 +70,8 @@ form.onsubmit = function (event) {
 
     const jobs = readJobs();
 
-    runFCFS(jobs);
+    const algorithm = event.submitter.value;
+    runSchedule(jobs, algorithm);
 
 };
 chart.style.display = "flex";
@@ -85,4 +98,22 @@ function drawBlock(name, start, end) {
 
     block.textContent = `${name}\n${start}–${end}`;
     chart.appendChild(block);
+}
+
+function findSJFIndex(remaining, start) {
+    let best = 0;
+
+    for (let i = 1; i < remaining.length; i++) {
+
+        if (remaining[i].arrival > start) {
+            break;
+        }
+
+        if (remaining[i].burst < remaining[best].burst) {
+            best = i;
+        }
+
+    }
+
+    return best;
 }
