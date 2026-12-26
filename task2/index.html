@@ -35,7 +35,14 @@
             <section class="panel shared" aria-labelledby="shared-heading">
                 <div class="title-row tools">
                     <h2 id="shared-heading"><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14a8 3 0 0 0 16 0V5M4 12a8 3 0 0 0 16 0"/></svg>共享計數器</h2>
-                    <span class="mode"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="12" rx="3"/><path d="M8 10V7a5 5 0 0 1 10 0m-6 8v3"/></svg>無鎖模式</span>
+                    <div class="mode" role="group" aria-label="同步模式">
+                        <button type="button" id="unlocked" aria-pressed="true">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="12" rx="3"/><path d="M8 10V7a5 5 0 0 1 10 0m-6 8v3"/></svg>無鎖
+                        </button>
+                        <button type="button" id="mutex" aria-pressed="false">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="12" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3m-5 5v3"/></svg>Mutex 互斥鎖
+                        </button>
+                    </div>
                     <div class="actions">
                         <button type="button" id="undo" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5 3 11l6 6M4 11h11a6 6 0 0 1 6 6v2"/></svg>上一步</button>
                         <button type="button" id="reset"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10a9 9 0 1 1 1.6 7M3 4v6h6"/></svg>重設</button>
@@ -47,6 +54,19 @@
                     <div class="progress">
                         <label for="progress">已執行指令 <b id="count">0 / 6</b></label>
                         <progress id="progress" max="6" value="0"></progress>
+                    </div>
+                </div>
+                <div class="lock-info" id="lockInfo" hidden>
+                    <div class="lock-detail">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="12" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3m-5 5v3"/></svg>
+                        持鎖者 <strong id="owner">無</strong>
+                    </div>
+                    <div class="lock-detail">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+                        等待中 <strong id="waiting">無</strong>
+                    </div>
+                    <div class="critical" aria-label="受保護的臨界區">
+                        <span>取得鎖</span><b>LOAD → ADD → STORE</b><span>釋放鎖</span>
                     </div>
                 </div>
             </section>
@@ -75,12 +95,12 @@
                 </div>
                 <div class="timeline">
                     <div class="axis" aria-hidden="true">
-                        <span>步驟</span>
+                        <span>事件</span>
                         <b class="t1">T1</b>
                         <b class="t2">T2</b>
                         <span>counter</span>
                     </div>
-                    <ol id="history" aria-label="六步指令時間軸，可點選已執行的步驟回看"></ol>
+                    <ol id="history" aria-label="指令與等待事件，可點選已發生的事件回看"></ol>
                 </div>
                 <div class="feedback" role="status" aria-atomic="true">
                     <strong id="outcome"></strong>
