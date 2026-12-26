@@ -51,6 +51,43 @@
                 </div>
             </section>
 
+            <section class="panel log" aria-labelledby="log-heading">
+                <div class="title-row playback">
+                    <h2 id="log-heading"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M3 12h12M3 19h17"/><circle cx="19" cy="12" r="1"/></svg>執行時間軸</h2>
+                    <div class="transport">
+                        <select id="scenario" aria-label="執行順序">
+                            <option value="alternate">交替執行</option>
+                            <option value="serial">先後執行</option>
+                            <option value="custom" disabled hidden>自訂順序</option>
+                        </select>
+                        <select id="speed" aria-label="播放速度">
+                            <option value="0.5">0.5×</option>
+                            <option value="1" selected>1×</option>
+                            <option value="2">2×</option>
+                        </select>
+                        <button id="play" type="button">
+                            <svg class="start" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4v16l13-8z"/></svg>
+                            <svg class="pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg>
+                            <svg class="replay" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v6h6M4 10a8 8 0 1 1 1 7"/></svg>
+                            <span>自動播放</span>
+                        </button>
+                    </div>
+                </div>
+                <div class="timeline">
+                    <div class="axis" aria-hidden="true">
+                        <span>步驟</span>
+                        <b class="t1">T1</b>
+                        <b class="t2">T2</b>
+                        <span>counter</span>
+                    </div>
+                    <ol id="history" aria-label="六步指令時間軸，可點選已執行的步驟回看"></ol>
+                </div>
+                <div class="feedback" role="status" aria-atomic="true">
+                    <strong id="outcome"></strong>
+                    <p id="explanation"></p>
+                </div>
+            </section>
+
             <div class="threads">
                 <article class="panel thread t1" id="thread1" aria-labelledby="name1">
                     <div class="title-row">
@@ -87,15 +124,6 @@
                     <button class="step" id="step2" type="button"><span>執行 T2 的 LOAD</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></button>
                 </article>
             </div>
-
-            <section class="panel log" aria-labelledby="log-heading">
-                <div class="title-row">
-                    <h2 id="log-heading"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M3 12h12M3 19h17"/><circle cx="19" cy="12" r="1"/></svg>執行紀錄</h2>
-                    <span id="outcome"></span>
-                </div>
-                <ol id="history" aria-label="已執行的指令"></ol>
-                <p id="explanation" role="status" aria-atomic="true"></p>
-            </section>
         </div>
     </main>
 </div>
