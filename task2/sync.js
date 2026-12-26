@@ -6,7 +6,8 @@ const presets = {
     serial: [1, 1, 1, 2, 2, 2]
 };
 let preset = "alternate";
-let useMutex = false;
+let activeMode = "unlocked";
+let leftPlan = []; // 並排時左邊無鎖，右邊沿用 plan 的 Mutex 事件。
 let plan = [];   // 每個事件都保存執行後的狀態，可直接回看與重播
 let defaultPlan = [];
 let cursor = 0;  // 畫面目前呈現到第幾步
@@ -81,6 +82,7 @@ function simulate(order, locked, choices = []) {
 }
 
 function showThread(card, state) {
+    const useMutex = activeMode === "mutex";
     const { id } = card;
     const { pc, register } = state.threads[id - 1];
     const done = pc === commands.length;
@@ -120,9 +122,7 @@ function showThread(card, state) {
 }
 
 function showLock(state) {
-    byId("mutex").setAttribute("aria-pressed", String(useMutex));
-    byId("unlocked").setAttribute("aria-pressed", String(!useMutex));
-    byId("lockInfo").hidden = !useMutex;
+    byId("lockInfo").hidden = activeMode !== "mutex";
     for (const key of ["owner", "waiting"]) {
         const id = state[key];
         const tag = byId(key);
@@ -137,8 +137,7 @@ const speed = byId("speed");
 const scenario = byId("scenario");
 
 // WAIT 會多出一格。僅在事件總數改變時增減按鈕，保留鍵盤焦點。
-const historyList = byId("history");
-function addSlot(index) {
+function addSlot(historyList, index) {
     const cell = document.createElement("li");
     const button = document.createElement("button");
     button.type = "button";
@@ -149,17 +148,18 @@ function addSlot(index) {
     historyList.append(cell);
 }
 
-function showTimeline() {
+function showTimeline(historyList, events, locked) {
     // 未執行的指令僅預覽順序，不提前顯示計算結果。
-    while (historyList.childElementCount < plan.length) addSlot(historyList.childElementCount);
-    while (historyList.childElementCount > plan.length) historyList.lastElementChild.remove();
-    historyList.style.setProperty("--columns", plan.length);
-    plan.forEach((event, i) => {
+    while (historyList.childElementCount < events.length) addSlot(historyList, historyList.childElementCount);
+    while (historyList.childElementCount > events.length) historyList.lastElementChild.remove();
+    historyList.style.setProperty("--columns", events.length);
+    events.forEach((event, i) => {
         const slot = historyList.children[i].firstElementChild;
         const seen = i < visited;
-        const current = i + 1 === cursor;
+        const current = i + 1 === Math.min(cursor, events.length);
         const overwritten = event.op === "STORE" && event.before === event.counter;
         slot.className = "t" + event.id;
+        slot.querySelector(".op").dataset.thread = "T" + event.id;
         slot.classList.toggle("ahead", i >= cursor);
         slot.classList.toggle("overwritten", seen && overwritten);
         slot.classList.toggle("wait-event", event.op === "WAIT");
@@ -169,30 +169,141 @@ function showTimeline() {
         slot.querySelector(".op").textContent = event.op;
         slot.querySelector(".value").textContent = seen ? event.counter : "—";
         const value = seen ? `共享值 ${event.before} → ${event.counter}` : "尚未執行";
-        const detail = seen && useMutex ? "，" + event.message : "";
+        const detail = seen && locked ? "，" + event.message : "";
         const label = `事件 ${i + 1}，T${event.id} ${event.op}，${value}${detail}`;
         slot.setAttribute("aria-label", label);
         slot.title = seen ? label + "，點選回看" : label;
     });
 }
 
-function render(mode = "手動操作") {
-    const state = cursor === 0 ? initial : plan[cursor - 1];
-    const { counter, threads, completed } = state;
-    const complete = completed === commands.length * cards.length;
-    const lost = complete && counter !== 2;
-    const playing = timer !== null;
-    byId("counter").textContent = counter;
-    byId("count").textContent = completed + " / " + byId("progress").max;
-    byId("progress").value = completed;
-    byId("undo").disabled = cursor === 0;
-    showLock(state);
-    cards.forEach(card => showThread(card, state));
-    showTimeline();
+// 每邊恰好三次請求，保留原有的兩個具名範例。
+function addOrders() {
+    const group = document.createElement("optgroup");
+    group.label = "其他順序（1 代表 T1，2 代表 T2）";
+    function build(order, ones, twos) {
+        if (ones > 0) build(order + "1", ones - 1, twos);
+        if (twos > 0) build(order + "2", ones, twos - 1);
+        if (ones || twos || order === "121212" || order === "111222") return;
+        presets[order] = Array.from(order, Number);
+        group.append(new Option(order, order));
+    }
+    build("", 3, 3);
+    scenario.append(group);
+}
 
+function showRequests(order) {
+    const list = byId("requests");
+    list.replaceChildren();
+    for (const id of order) {
+        const chip = document.createElement("li");
+        chip.className = "t" + id;
+        chip.textContent = "T" + id;
+        list.append(chip);
+    }
+}
+
+function showRun(side, events) {
+    // 一邊先完成時，保留最後的狀態，另一邊繼續前進。
+    const pos = Math.min(cursor, events.length);
+    const state = pos ? events[pos - 1] : initial;
+    const done = pos === events.length;
+    const lost = done && state.counter !== 2;
+    const waiting = state.op === "WAIT";
+    const get = key => byId(side + key);
+
+    get("Counter").textContent = state.counter;
+    get("Count").textContent = state.completed + " / 6";
+    get("Reg1").textContent = state.threads[0].register ?? "—";
+    get("Reg2").textContent = state.threads[1].register ?? "—";
+    get("Run").classList.toggle("lost", lost);
+    get("Run").classList.toggle("waiting", waiting);
+    get("Run").classList.toggle("success", done && !lost);
+    get("Status").textContent = done ? (lost ? "遺失更新" : "符合預期")
+        : pos ? `T${state.id} · ${state.op}` : "等待操作";
+
+    if (side === "right") {
+        get("Owner").textContent = state.owner ? "T" + state.owner : "無";
+        get("Waiting").textContent = state.waiting ? "T" + state.waiting : "無";
+    } else {
+        for (const id of [1, 2]) {
+            const load = events.slice(0, pos).find(e => e.id === id && e.op === "LOAD");
+            byId("read" + id).textContent = load?.before ?? "—";
+        }
+    }
+    showTimeline(get("History"), events, side === "right");
+
+    let note = side === "left" ? "兩個執行緒可同時讀取共享值。" : "先取得鎖，完成 STORE 才釋放。";
+    if (pos) note = `T${state.id} · ${state.op}　${state.message}`;
+    if (lost) note = `T${state.id} 最後又寫入 1，覆蓋前一次更新。`;
+    else if (done) note = `T${state.id} 讀到 1，再加 1 寫回 2。`;
+    get("Note").textContent = note;
+    return state;
+}
+
+function renderComparison(mode) {
+    const left = showRun("left", leftPlan);
+    const right = showRun("right", plan);
+    const end = cursor === plan.length;
+    const split = plan.findIndex(e => e.op === "WAIT") + 1;
+    const status = byId("outcome");
+    const jump = byId("jump");
+
+    byId("compareStep").textContent = cursor + " / " + plan.length;
+    byId("compareProgress").max = plan.length;
+    byId("compareProgress").value = cursor;
+    byId("next").disabled = end || timer !== null;
+    jump.hidden = !split || visited < split;
+    jump.disabled = cursor === split && timer === null;
+    jump.onclick = () => seek(split);
+    status.classList.toggle("lost", end && left.counter !== right.counter);
+
+    let text;
+    if (end) {
+        const different = left.counter !== right.counter;
+        status.textContent = different ? "相差 1" : "結果相同";
+        text = different
+            ? `無鎖時 T1 和 T2 都讀到 0。Mutex 讓 T${plan[split - 1].id} 等到解鎖才讀到 1，保留了兩次更新。`
+            : "第一個執行緒寫回後，另一個才開始讀取。這個順序沒有競爭，兩邊都得到 2。";
+    } else if (cursor === 0) {
+        status.textContent = "等待操作";
+        text = "兩邊從 0 開始，各加兩次。按「下一步」或「自動播放」，比較同一組請求在兩種模式下的執行結果。";
+    } else {
+        status.textContent = timer !== null ? "播放中" : mode;
+        if (cursor === split) {
+            text = `事件 ${cursor} 首次分歧。無鎖的 T${right.id} 讀到 0，Mutex 的 T${right.id} 正在等鎖，還沒讀值。`;
+        } else if (cursor === leftPlan.length) {
+            text = "無鎖已完成。Mutex 多了一個 WAIT 事件，還剩最後一次 STORE。";
+        } else if (split && cursor > split) {
+            text = "WAIT 不算指令。兩邊各前進一個事件，已完成的指令數會相差一條。";
+        } else {
+            text = `事件 ${cursor} 兩邊都執行 T${right.id} 的 ${right.op}，目前共享值相同。`;
+        }
+    }
+    byId("explanation").textContent = text;
+}
+
+function render(mode = "手動操作") {
+    const playing = timer !== null;
+    const complete = cursor === plan.length;
+    byId("undo").disabled = cursor === 0;
     play.dataset.icon = playing ? "pause" : complete ? "replay" : "start";
     play.querySelector("span").textContent = playing ? "暫停"
         : complete ? "重新播放" : cursor ? "繼續播放" : "自動播放";
+    if (activeMode === "compare") {
+        scenario.value = preset;
+        renderComparison(mode);
+        return;
+    }
+    const useMutex = activeMode === "mutex";
+    const state = cursor === 0 ? initial : plan[cursor - 1];
+    const { counter, threads, completed } = state;
+    const lost = complete && counter !== 2;
+    byId("counter").textContent = counter;
+    byId("count").textContent = completed + " / " + byId("progress").max;
+    byId("progress").value = completed;
+    showLock(state);
+    cards.forEach(card => showThread(card, state));
+    showTimeline(byId("history"), plan, useMutex);
     const matches = plan.length === defaultPlan.length && plan.every((event, i) => event.id === defaultPlan[i].id);
     scenario.value = matches ? preset : "custom";
 
@@ -277,7 +388,7 @@ for (const card of cards) {
             // 改變本次選擇時，舊的後續結果作廢，保留已發生的等待事件。
             const choices = plan.slice(0, cursor).map(event => event.id);
             choices.push(card.id);
-            plan = simulate(presets[preset], useMutex, choices);
+            plan = simulate(presets[preset], activeMode === "mutex", choices);
             visited = cursor;
         }
         cursor++;
@@ -287,17 +398,43 @@ for (const card of cards) {
 }
 
 function reset() {
-    defaultPlan = simulate(presets[preset], useMutex);
+    const order = presets[preset];
+    const comparing = activeMode === "compare";
+    defaultPlan = simulate(order, activeMode !== "unlocked");
     plan = defaultPlan;
+    leftPlan = comparing ? simulate(order, false) : [];
+    if (comparing) {
+        showRequests(order);
+        byId("comparison").style.setProperty("--rows", plan.length);
+    }
     seek(0);
 }
-function setMode(locked) {
-    if (useMutex === locked) return;
-    useMutex = locked;
+
+function setMode(name) {
+    if (activeMode === name) return;
+    activeMode = name;
+    const comparing = name === "compare";
+    for (const button of document.querySelectorAll(".mode button")) {
+        button.setAttribute("aria-pressed", String(button.id === name));
+    }
+    document.querySelector(".lab").classList.toggle("comparing", comparing);
+    byId("lockInfo").hidden = name !== "mutex";
+    byId("comparison").hidden = !comparing;
+    byId("requestInfo").hidden = !comparing;
+    byId("next").hidden = !comparing;
+    byId("jump").hidden = true;
     reset();
 }
-byId("unlocked").onclick = () => setMode(false);
-byId("mutex").onclick = () => setMode(true);
+
+for (const button of document.querySelectorAll(".mode button")) {
+    button.onclick = () => setMode(button.id);
+}
+byId("next").onclick = () => {
+    if (timer !== null || cursor >= plan.length) return;
+    cursor++;
+    visited = Math.max(visited, cursor);
+    render("單步執行");
+};
 scenario.onchange = () => {
     preset = scenario.value;
     reset();
@@ -330,4 +467,5 @@ theme.onclick = () => {
     }
 };
 
+addOrders();
 reset();
