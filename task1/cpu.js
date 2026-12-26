@@ -42,7 +42,7 @@ function runFCFS(jobs) {
         }
 
         result.textContent += `${job.name}  ${start}～${end}  等待 ${wait}\n`;
-
+        drawBlock(job.name, start, end);
         totalWait += wait;
         time = end;
 
