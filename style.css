@@ -302,7 +302,7 @@ legend, .quantum-row label { padding: 0; font-weight: 600; font-size: 15px; }
 .home nav h2 { margin: 22px 0 6px; font-size: 21px; }
 .home nav p { margin-bottom: 32px; font-weight: 400; color: var(--muted); }
 .home nav span { font-size: 14px; color: var(--muted); }
-.home nav a:first-child span { color: var(--accent); }
+.home nav a[data-ready] span { color: var(--accent); }
 .home nav a:hover { border-color: var(--accent); }
 @media (max-width: 790px) {
     .home nav { grid-template-columns: 1fr; margin-top: 24px; gap: 12px; }

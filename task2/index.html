@@ -1,19 +1,103 @@
 <!DOCTYPE html>
-<html lang="zh-Hant">
-
+<html lang="zh-Hant" data-theme="dark">
 <head>
     <meta charset="UTF-8">
-    <title>	Process Synchronization</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>程序同步模擬器 · OS Lab</title>
+    <link rel="stylesheet" href="../style.css">
+    <link rel="stylesheet" href="sync.css">
+    <script src="sync.js" defer></script>
 </head>
-
 <body>
+<div class="shell">
+    <aside>
+        <a class="brand" href="../index.html"><span class="mark"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="3"/><rect x="9" y="9" width="6" height="6" rx="1"/><path d="M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14 0h3m-3-6h3"/></svg></span> OS Lab</a>
+        <nav aria-label="模擬器">
+            <a href="../task1/index.html"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="3"/><rect x="9" y="9" width="6" height="6" rx="1"/><path d="M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14 0h3m-3-6h3"/></svg>CPU 排程</a>
+            <a href="index.html" aria-current="page"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 11a9 9 0 0 1 15-5l2 2m1-5v6h-6m6 4a9 9 0 0 1-15 5l-2-2m-1 5v-6h6"/></svg>程序同步</a>
+            <a href="../task3/index.html"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg>頁面置換</a>
+        </nav>
+        <a class="desktop" href="../index.html"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2.5" y="3.5" width="19" height="13" rx="2"/><path d="M8 21h8m-4-4v4"/></svg>返回桌面</a>
+    </aside>
 
-    <h1>程序同步模擬器</h1>
+    <main>
+        <header>
+            <div>
+                <h1>程序同步模擬器</h1>
+                <p>Process Synchronization Simulator</p>
+            </div>
+            <button class="theme" type="button" id="theme" aria-label="切換淺色模式">
+                <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20.8 14.5A9.2 9.2 0 0 1 9.5 3.2a9.3 9.3 0 1 0 11.3 11.3Z"/></svg><span>淺色模式</span>
+            </button>
+        </header>
 
-    <p>Process Synchronization Simulator</p>
+        <div class="lab">
+            <section class="panel shared" aria-labelledby="shared-heading">
+                <div class="title-row tools">
+                    <h2 id="shared-heading"><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14a8 3 0 0 0 16 0V5M4 12a8 3 0 0 0 16 0"/></svg>共享計數器</h2>
+                    <span class="mode"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="12" rx="3"/><path d="M8 10V7a5 5 0 0 1 10 0m-6 8v3"/></svg>無鎖模式</span>
+                    <div class="actions">
+                        <button type="button" id="undo" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5 3 11l6 6M4 11h11a6 6 0 0 1 6 6v2"/></svg>上一步</button>
+                        <button type="button" id="reset"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10a9 9 0 1 1 1.6 7M3 4v6h6"/></svg>重設</button>
+                    </div>
+                </div>
+                <div class="overview">
+                    <div class="metric"><span>目前值 <small>counter</small></span><strong id="counter">0</strong></div>
+                    <div class="metric"><span>預期結果</span><strong>2</strong></div>
+                    <div class="progress">
+                        <label for="progress">已執行指令 <b id="count">0 / 6</b></label>
+                        <progress id="progress" max="6" value="0"></progress>
+                    </div>
+                </div>
+            </section>
 
-    <a href="../index.html">返回桌面</a>
+            <div class="threads">
+                <article class="panel thread t1" id="thread1" aria-labelledby="name1">
+                    <div class="title-row">
+                        <h2 id="name1"><span class="thread-id">T1</span>Thread 1</h2>
+                        <span class="status">就緒</span>
+                    </div>
+                    <div class="register">
+                        <span>暫存值 <small>R1</small></span>
+                        <strong id="reg1">—</strong>
+                    </div>
+                    <ol class="commands" aria-label="T1 指令順序">
+                        <li>LOAD</li>
+                        <li>ADD</li>
+                        <li>STORE</li>
+                    </ol>
+                    <p class="hint"></p>
+                    <button class="step" id="step1" type="button"><span>執行 T1 的 LOAD</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></button>
+                </article>
+                <article class="panel thread t2" id="thread2" aria-labelledby="name2">
+                    <div class="title-row">
+                        <h2 id="name2"><span class="thread-id">T2</span>Thread 2</h2>
+                        <span class="status">就緒</span>
+                    </div>
+                    <div class="register">
+                        <span>暫存值 <small>R2</small></span>
+                        <strong id="reg2">—</strong>
+                    </div>
+                    <ol class="commands" aria-label="T2 指令順序">
+                        <li>LOAD</li>
+                        <li>ADD</li>
+                        <li>STORE</li>
+                    </ol>
+                    <p class="hint"></p>
+                    <button class="step" id="step2" type="button"><span>執行 T2 的 LOAD</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></button>
+                </article>
+            </div>
 
+            <section class="panel log" aria-labelledby="log-heading">
+                <div class="title-row">
+                    <h2 id="log-heading"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M3 12h12M3 19h17"/><circle cx="19" cy="12" r="1"/></svg>執行紀錄</h2>
+                    <span id="outcome"></span>
+                </div>
+                <ol id="history" aria-label="已執行的指令"></ol>
+                <p id="explanation" role="status" aria-atomic="true"></p>
+            </section>
+        </div>
+    </main>
+</div>
 </body>
-
 </html>

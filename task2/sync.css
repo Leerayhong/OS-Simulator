@@ -1,0 +1,147 @@
+/* Task 2 沿用 OS Lab 的側欄、面板和主題色。 */
+.lab { display: grid; gap: 18px; }
+.tools { justify-content: flex-start; gap: 14px; }
+.mode, .actions, .metric, .register, .progress label { display: flex; align-items: center; }
+.mode {
+    gap: 6px;
+    padding: 4px 10px;
+    background: var(--soft);
+    color: var(--accent);
+    border-radius: 6px;
+    font-weight: 600;
+    font-size: 13px;
+}
+.mode svg, #undo svg { width: 16px; height: 16px; }
+.actions { gap: 18px; margin-left: auto; }
+#undo { color: var(--muted); font-size: 14px; padding: 4px; }
+#undo:disabled { opacity: .45; cursor: default; }
+#undo:hover:enabled { color: var(--accent); }
+.overview {
+    display: grid;
+    grid-template-columns: 1.1fr .95fr 1.45fr;
+    align-items: center;
+    margin-top: 22px;
+    border-top: 1px solid var(--line);
+    padding-top: 20px;
+}
+.overview > div + div { border-left: 1px solid var(--line); padding-left: clamp(18px, 3vw, 46px); }
+.metric { gap: 20px; padding-right: 20px; }
+.metric span, .register span, .progress label { color: var(--muted); }
+.metric small, .register small { font: 14px Consolas, monospace; }
+.metric strong, .register strong { font: 700 36px/1.1 Consolas, monospace; }
+#counter, #outcome { color: var(--accent); }
+#counter.lost, #outcome.lost { color: var(--attention); }
+.progress label { justify-content: space-between; }
+.progress b { color: var(--text); font-size: 15px; }
+progress {
+    display: block;
+    appearance: none;
+    width: 100%;
+    height: 7px;
+    margin-top: 10px;
+    background: var(--control);
+    border: 0;
+    border-radius: 10px;
+    overflow: hidden;
+}
+progress::-webkit-progress-bar { background: var(--control); }
+progress::-webkit-progress-value { background: var(--accent); }
+progress::-moz-progress-bar { background: var(--accent); }
+
+/* 兩個執行緒始終使用相同配色，減少交錯執行時的混淆。 */
+.t1 { --tint: #80b4ff; --wash: #1b345a; --solid: #2660d6; }
+.t2 { --tint: #c6a4ff; --wash: #342855; --solid: #7341c6; }
+[data-theme="light"] .t1 { --tint: #164cae; --wash: #e7efff; }
+[data-theme="light"] .t2 { --tint: #612eaf; --wash: #efe8fc; }
+.threads { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+.thread { display: flex; flex-direction: column; }
+.thread-id {
+    background: var(--wash);
+    color: var(--tint);
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 34px;
+    border-radius: 8px;
+    font: 700 17px Consolas, monospace;
+}
+.status, #outcome { font-size: 14px; font-weight: 600; }
+.status { color: var(--tint); }
+.register { justify-content: space-between; margin: 19px 0 14px; }
+.register strong { color: var(--tint); font-size: 32px; }
+.commands, #history {
+    display: grid;
+    gap: 9px;
+    padding: 0;
+    list-style: none;
+    margin: 0;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.commands li, #history li {
+    font: 600 15px/1.2 Consolas, monospace;
+    color: var(--muted);
+    text-align: center;
+    padding: 11px 0;
+    border-radius: 7px;
+    background: var(--field);
+    border: 1px solid var(--line);
+}
+.commands li[aria-current] { color: var(--tint); border-color: var(--tint); background: var(--wash); }
+.commands li.done { background: var(--wash); color: var(--tint); }
+.commands li.done::before { content: "✓ "; }
+.hint { font-size: 14px; color: var(--muted); margin: 12px 0 18px; }
+.step {
+    width: 100%;
+    background: var(--solid);
+    color: #fff;
+    min-height: 47px;
+    padding: 8px;
+    margin-top: auto;
+    border-radius: 9px;
+    font-size: 16px;
+    font-weight: 600;
+}
+.step:hover:enabled { filter: brightness(1.1); }
+.step:disabled { color: var(--tint); background: var(--wash); cursor: default; }
+.step:disabled svg { display: none; }
+#history { grid-template-columns: repeat(6, minmax(0, 1fr)); margin: 17px 0 13px; }
+#history li { border-style: dashed; border-color: var(--control); }
+#history li[class] { color: var(--tint); background: var(--wash); border-color: transparent; }
+#explanation { color: var(--muted); line-height: 1.65; }
+
+@media (max-width: 1120px) {
+    .metric span small { display: block; }
+    .metric { gap: 14px; }
+}
+@media (max-width: 730px) {
+    .lab, .threads { gap: 12px; }
+    .threads { grid-template-columns: 1fr; }
+    .tools { flex-wrap: wrap; gap: 8px; }
+    .overview { grid-template-columns: 1fr 1fr; row-gap: 13px; margin-top: 13px; padding-top: 12px; }
+    .overview .progress { grid-column: 1 / -1; border: 0; padding: 0; }
+    .metric { padding-right: 12px; gap: 10px; justify-content: space-between; }
+    .metric:nth-child(2) { padding-right: 0; }
+    .metric strong { font-size: 30px; }
+    .progress label { font-size: 13px; }
+    progress { margin-top: 5px; height: 5px; }
+    .register { margin: 7px 0; }
+    .register strong { font-size: 24px; }
+    .commands li, #history li { padding: 7px 0; font-size: 14px; }
+    .hint { margin: 6px 0 10px; font-size: 13px; }
+    .step { min-height: 42px; font-size: 15px; }
+    #history { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    #explanation { font-size: 14px; }
+    .actions { gap: 10px; }
+}
+@media (max-width: 520px) {
+    .thread { padding-block: 12px; }
+    .mode { font-size: 12px; padding: 3px 6px; }
+    .mode svg, .tools h2 svg { display: none; }
+    #undo, .actions #reset { font-size: 13px; gap: 4px; }
+    .actions { gap: 4px; }
+    .status, #outcome { font-size: 13px; }
+}
+@media (max-width: 360px) {
+    .actions svg { display: none; }
+    .metric span { font-size: 13px; }
+}
