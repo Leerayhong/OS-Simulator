@@ -1,55 +1,113 @@
 <!DOCTYPE html>
-<html lang="zh-Hant">
-
+<html lang="zh-Hant" data-theme="dark">
 <head>
     <meta charset="UTF-8">
-    <title>CPU Scheduling</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>CPU 排程模擬器 · OS Lab</title>
+    <link rel="stylesheet" href="../style.css">
+    <script src="cpu.js" defer></script>
 </head>
-
 <body>
+<div class="shell">
+    <aside>
+        <a class="brand" href="../index.html"><span class="mark"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="3"/><rect x="9" y="9" width="6" height="6" rx="1"/><path d="M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14 0h3m-3-6h3"/></svg></span> OS Lab</a>
+        <nav aria-label="模擬器">
+            <a href="index.html" aria-current="page"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="3"/><rect x="9" y="9" width="6" height="6" rx="1"/><path d="M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14 0h3m-3-6h3"/></svg>CPU 排程</a>
+            <a href="../task2/index.html"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 11a9 9 0 0 1 15-5l2 2m1-5v6h-6m6 4a9 9 0 0 1-15 5l-2-2m-1 5v-6h6"/></svg>程序同步</a>
+            <a href="../task3/index.html"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg>頁面置換</a>
+        </nav>
+        <a class="desktop" href="../index.html"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2.5" y="3.5" width="19" height="13" rx="2"/><path d="M8 21h8m-4-4v4"/></svg>返回桌面</a>
+    </aside>
 
-    <h1>CPU 排程模擬器</h1>
+    <main>
+        <header>
+            <div>
+                <h1>CPU 排程模擬器</h1>
+                <p>CPU Scheduling Simulator</p>
+            </div>
+            <button class="theme" type="button" id="theme" aria-label="切換淺色模式">
+                <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20.8 14.5A9.2 9.2 0 0 1 9.5 3.2a9.3 9.3 0 1 0 11.3 11.3Z"/></svg><span>淺色模式</span>
+            </button>
+        </header>
 
-    <p>CPU Scheduling Simulator</p>
+        <div class="workspace">
+            <section class="panel settings" aria-labelledby="setup">
+                <div class="title-row">
+                    <h2 id="setup"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2.5"/><circle cx="15" cy="17" r="2.5"/></svg>行程設定</h2>
+                    <button id="reset" type="button"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 10a9 9 0 1 1 1.6 7M3 4v6h6"/></svg>重設</button>
+                </div>
+                <form id="cpu">
+                    <table class="inputs" aria-label="三個行程的時間參數">
+                        <thead>
+                            <tr><th>行程</th><th>抵達時間</th><th>執行時間</th></tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <th scope="row" data-name="P1">P1</th>
+                                <td><input aria-label="P1 抵達時間" type="number" min="0" max="100" value="0" required></td>
+                                <td><input aria-label="P1 執行時間" type="number" min="1" max="100" value="5" required></td>
+                            </tr>
+                            <tr>
+                                <th scope="row" data-name="P2">P2</th>
+                                <td><input aria-label="P2 抵達時間" type="number" min="0" max="100" value="1" required></td>
+                                <td><input aria-label="P2 執行時間" type="number" min="1" max="100" value="3" required></td>
+                            </tr>
+                            <tr>
+                                <th scope="row" data-name="P3">P3</th>
+                                <td><input aria-label="P3 抵達時間" type="number" min="0" max="100" value="2" required></td>
+                                <td><input aria-label="P3 執行時間" type="number" min="1" max="100" value="1" required></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </form>
 
-    <form id="cpu">
+                <fieldset aria-describedby="description">
+                    <legend>排程演算法</legend>
+                    <div class="algorithms">
+                        <label><input type="radio" name="algorithm" value="FCFS" form="cpu"><span>FCFS</span></label>
+                        <label><input type="radio" name="algorithm" value="SJF" form="cpu"><span>SJF</span></label>
+                        <label><input type="radio" name="algorithm" value="RR" form="cpu" checked><span>RR</span></label>
+                    </div>
+                </fieldset>
+                <div class="quantum-row">
+                    <label for="quantum">時間片 <small>RR 專用</small></label>
+                    <input id="quantum" form="cpu" type="number" min="1" step="1" value="2" required>
+                </div>
+                <p id="description"></p>
+                <button class="run" type="submit" form="cpu"><svg aria-hidden="true" viewBox="0 0 24 24"><path fill="currentColor" d="M6 4.5v15L19 12z"/></svg>執行模擬</button>
+            </section>
 
-    <p>抵達時間 (Arrival Time) / 執行時間 (Burst Time)</p>
+            <section class="panel monitor" aria-labelledby="timeline">
+                <div class="title-row">
+                    <h2 id="timeline"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h5l3.5-9L15 21l3-9h4"/></svg>甘特圖</h2>
+                    <span id="method"></span>
+                </div>
+                <div id="chart" tabindex="0" role="region" aria-label="CPU 執行時間軸，可左右捲動"></div>
+                <dl class="stats" aria-live="polite">
+                    <div><dt>平均等待時間</dt><dd id="average">—</dd></div>
+                    <div><dt>完成時刻</dt><dd id="finish">—</dd></div>
+                    <div><dt>已完成行程</dt><dd id="count">—</dd></div>
+                </dl>
+            </section>
 
-    <p>P1
-        <input type="number" min="0" max="100" value="0" required>
-        <input type="number" min="1" max="100" value="5" required>
-    </p>
-
-    <p>P2
-        <input type="number" min="0" max="100" value="1" required>
-        <input type="number" min="1" max="100" value="3" required>
-    </p>
-
-    <p>P3
-        <input type="number" min="0" max="100" value="2" required>
-        <input type="number" min="1" max="100" value="1" required>
-    </p>
-
-    <button type="submit" value="FCFS">執行 FCFS</button>
-    <button type="submit" value="SJF">執行 SJF</button>
-
-        <button type="submit" value="RR">執行 RR</button>
-    </form>
-
-    <p>
-        <label for="quantum">RR 時間片（Time Quantum）</label>
-        <input id="quantum" type="number" min="1" step="1" value="2">
-    </p>
-
-    <div id="chart"></div>
-
-    <pre id="result"></pre>
-
-    <script src="cpu.js"></script>
-
-    <a href="../index.html">返回桌面</a>
-
+            <section class="panel details" aria-label="排程結果">
+                <div class="tabs">
+                    <button id="show-jobs" aria-controls="jobs" aria-pressed="true">行程明細</button>
+                    <button id="show-log" aria-controls="result" aria-pressed="false">執行紀錄</button>
+                    <span id="state" role="status"></span>
+                </div>
+                <div id="jobs">
+                    <table aria-label="各行程的排程結果">
+                        <thead>
+                            <tr><th>行程</th><th>抵達時間</th><th>執行時間</th><th>完成時間</th><th>等待時間</th></tr>
+                        </thead>
+                        <tbody id="rows"></tbody>
+                    </table>
+                </div>
+                <pre id="result" hidden tabindex="0"></pre>
+            </section>
+        </div>
+    </main>
+</div>
 </body>
-
 </html>

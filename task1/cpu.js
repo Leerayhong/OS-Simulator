@@ -4,7 +4,7 @@ const chart = document.getElementById("chart");
 
 function readJobs() {
 
-    const inputs = form.querySelectorAll("input");
+    const inputs = form.querySelectorAll('input[type="number"]');
 
     const jobs = [];
 
@@ -31,6 +31,7 @@ function runSchedule(jobs, algorithm) {
 
     result.textContent = "";
     chart.replaceChildren();
+    chart.scrollLeft = 0;
 
     while (remaining.length > 0) {
 
@@ -63,51 +64,7 @@ function runSchedule(jobs, algorithm) {
     const average = totalWait / jobs.length;
 
     result.textContent += "平均等待時間 " + average.toFixed(2);
-}
-form.onsubmit = function (event) {
-
-    event.preventDefault();
-
-    const jobs = readJobs();
-
-    const algorithm = event.submitter.value;
-    if (algorithm === "RR") {
-
-    const quantum = document.getElementById("quantum").valueAsNumber;
-
-    runRR(jobs, quantum);
-
-    } else {
-
-        runSchedule(jobs, algorithm);
-
-    }
-
-};
-chart.style.display = "flex";
-chart.style.overflowX = "auto";
-chart.style.margin = "16px 0";
-
-function drawBlock(name, start, end) {
-    const colors = {
-        P1: "#2563eb",
-        P2: "#7c3aed",
-        P3: "#047857",
-        Idle: "#586579"
-    };
-
-    const block = document.createElement("div");
-    const duration = end - start;
-
-    block.style.flex = "0 0 " + duration * 64 + "px";
-    block.style.backgroundColor = colors[name];
-    block.style.color = "white";
-    block.style.textAlign = "center";
-    block.style.padding = "10px 0";
-    block.style.whiteSpace = "pre";
-
-    block.textContent = `${name}\n${start}–${end}`;
-    chart.appendChild(block);
+    return { time, average };
 }
 
 function findSJFIndex(remaining, start) {
@@ -173,6 +130,7 @@ function runRR(jobs, quantum) {
 
     // 清除上一次的甘特圖
     chart.replaceChildren();
+    chart.scrollLeft = 0;
 
     // 還有尚未抵達或正在等待的行程就繼續
     while (pending.length > 0 || ready.length > 0) {
@@ -249,5 +207,162 @@ function runRR(jobs, quantum) {
 
     // 顯示小數點後兩位
     result.textContent += "平均等待時間 " + average.toFixed(2);
+    return { time, average };
 
 }
+
+const quantum = document.getElementById("quantum");
+const method = document.getElementById("method");
+const state = document.getElementById("state");
+const rows = document.getElementById("rows");
+const jobsView = document.getElementById("jobs");
+const showJobs = document.getElementById("show-jobs");
+const showLog = document.getElementById("show-log");
+const theme = document.getElementById("theme");
+
+// 每一格依實際執行時間分配寬度。數字只在區間的起點顯示一次。
+function drawBlock(name, start, end) {
+    const block = document.createElement("div");
+    block.dataset.name = name;
+    block.dataset.start = start;
+    block.dataset.end = end;
+    block.style.setProperty("--duration", end - start);
+
+    const description = `${name}　${start}～${end}，持續 ${end - start} 個時間單位`;
+    block.title = description;
+    block.setAttribute("role", "img");
+    block.setAttribute("aria-label", description);
+
+    const bar = document.createElement("b");
+    bar.textContent = name;
+    const tick = document.createElement("small");
+    tick.textContent = start;
+    block.append(bar, tick);
+    chart.append(block);
+}
+
+function showSummary(jobs, algorithm, summary) {
+    const { time, average } = summary;
+    const blocks = Array.from(chart.children);
+    const shortest = Math.min(...blocks.map(block => block.dataset.end - block.dataset.start));
+    // 短排程可在窄螢幕完整呈現，長排程保留時間刻度的空間。
+    const minWidth = time <= 10 ? 29 : time <= 99 ? 36 : 48;
+    chart.style.setProperty("--unit", minWidth / shortest + "px");
+    const lastTick = document.createElement("small");
+    lastTick.className = "end";
+    lastTick.textContent = time;
+    chart.lastElementChild.append(lastTick);
+
+    // 同一行程在 RR 可能有很多段，最後一段的結束時間才是完成時間。
+    const finished = new Map();
+    for (const block of blocks) {
+        if (block.dataset.name !== "Idle") {
+            finished.set(block.dataset.name, Number(block.dataset.end));
+        }
+    }
+
+    rows.replaceChildren();
+    for (const job of jobs) {
+        const end = finished.get(job.name);
+        const wait = end - job.arrival - job.burst;
+        const row = rows.insertRow();
+        const label = document.createElement("th");
+        label.scope = "row";
+        label.textContent = job.name;
+        label.dataset.name = job.name;
+        row.append(label);
+        for (const value of [job.arrival, job.burst, end, wait]) {
+            row.insertCell().textContent = value;
+        }
+    }
+
+    document.getElementById("average").textContent = average.toFixed(2);
+    document.getElementById("finish").textContent = time;
+    document.getElementById("count").textContent = finished.size + " / " + jobs.length;
+    const names = { FCFS: "FCFS", SJF: "SJF · 非搶先式", RR: "RR · 時間片 " + quantum.value };
+    method.textContent = names[algorithm];
+    state.textContent = "模擬完成";
+    state.classList.remove("pending");
+    chart.scrollLeft = 0;
+    result.scrollTop = 0;
+}
+
+function updateMode() {
+    const algorithm = form.elements.algorithm.value;
+    quantum.disabled = algorithm !== "RR";
+    const descriptions = {
+        FCFS: "先到先服務，依抵達順序執行至完成。",
+        SJF: "從已抵達的行程中選最短的，執行至完成。",
+        RR: "輪流執行一個時間片，未完成就回到隊尾。"
+    };
+    document.getElementById("description").textContent = descriptions[algorithm];
+}
+
+function simulate() {
+    const jobs = readJobs();
+    const algorithm = form.elements.algorithm.value;
+    const summary = algorithm === "RR"
+        ? runRR(jobs, quantum.valueAsNumber)
+        : runSchedule(jobs, algorithm);
+    if (summary) showSummary(jobs, algorithm, summary);
+}
+
+form.onsubmit = function (event) {
+    event.preventDefault();
+    simulate();
+    if (window.matchMedia("(max-width: 790px)").matches) {
+        document.querySelector(".monitor").scrollIntoView({ block: "start" });
+    }
+};
+
+for (const control of form.elements) {
+    if (control.tagName !== "INPUT") continue;
+    control.addEventListener("input", () => {
+        updateMode();
+        state.textContent = "待重新執行";
+        state.classList.add("pending");
+    });
+}
+
+function selectView(logVisible) {
+    jobsView.hidden = logVisible;
+    result.hidden = !logVisible;
+    showJobs.setAttribute("aria-pressed", String(!logVisible));
+    showLog.setAttribute("aria-pressed", String(logVisible));
+}
+
+showJobs.onclick = () => selectView(false);
+showLog.onclick = () => selectView(true);
+document.getElementById("reset").onclick = () => {
+    form.reset();
+    updateMode();
+    selectView(false);
+    simulate();
+};
+
+function applyTheme(mode) {
+    document.documentElement.dataset.theme = mode;
+    const target = mode === "dark" ? "淺色模式" : "深色模式";
+    theme.querySelector("span").textContent = target;
+    theme.setAttribute("aria-label", "切換" + target);
+}
+
+let initialTheme = "dark";
+try {
+    if (localStorage.getItem("oslab-theme") === "light") initialTheme = "light";
+} catch {
+    // 關閉網站儲存空間時仍可切換配色。
+}
+applyTheme(initialTheme);
+theme.onclick = () => {
+    const mode = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+    applyTheme(mode);
+    try {
+        localStorage.setItem("oslab-theme", mode);
+    } catch {
+        // 此次選擇只在目前頁面生效。
+    }
+};
+
+updateMode();
+simulate();
