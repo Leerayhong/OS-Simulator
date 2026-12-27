@@ -81,6 +81,33 @@ function simulate(order, locked, choices = []) {
     return events;
 }
 
+// 只統計游標以前的事件。回看時即使曾經播完，也不提前揭露結果。
+function summarize(events, pos) {
+    const past = events.slice(0, pos);
+    const state = past.at(-1) ?? initial;
+    const loads = past.filter(e => e.op === "LOAD");
+    const firstWrite = past.findIndex(e => e.op === "STORE") + 1;
+    const sameRead = loads.length === 2 && loads[0].before === loads[1].before;
+    const conflict = sameRead ? past.indexOf(loads[1]) + 1 : 0;
+    // 同讀只代表風險。第二次 STORE 寫回相同值，才算已遺失更新。
+    const overwrite = conflict
+        ? past.findIndex(e => e.op === "STORE" && e.before === e.counter) + 1 : 0;
+    return {
+        state, completed: state.completed, counter: state.counter,
+        waits: past.filter(e => e.op === "WAIT").length,
+        firstWrite, conflict, overwrite
+    };
+}
+
+function milestone(event, step, summary, locked) {
+    if (step === summary.overwrite) return "覆寫";
+    if (step === summary.conflict) return "同讀";
+    if (event.op === "WAIT") return "等鎖";
+    if (event.op === "STORE") return locked ? "解鎖" : "寫回";
+    if (event.op === "LOAD" && locked) return event.before === 0 ? "上鎖" : "接手";
+    return "";
+}
+
 function showThread(card, state) {
     const useMutex = activeMode === "mutex";
     const { id } = card;
@@ -141,38 +168,41 @@ function addSlot(historyList, index) {
     const cell = document.createElement("li");
     const button = document.createElement("button");
     button.type = "button";
-    button.innerHTML = '<span class="number"></span><span class="op"></span><span class="value"></span>';
+    button.innerHTML = '<span class="number"></span><span class="op"></span><span class="value"></span><span class="milestone"></span>';
     button.querySelector(".number").textContent = String(index + 1).padStart(2, "0");
     button.onclick = () => seek(index + 1);
     cell.append(button);
     historyList.append(cell);
 }
 
-function showTimeline(historyList, events, locked) {
+function showTimeline(historyList, events, locked, summary) {
     // 未執行的指令僅預覽順序，不提前顯示計算結果。
     while (historyList.childElementCount < events.length) addSlot(historyList, historyList.childElementCount);
     while (historyList.childElementCount > events.length) historyList.lastElementChild.remove();
-    historyList.style.setProperty("--columns", events.length);
+    // 並排時保留 WAIT 的位置，讓兩邊的事件編號對齊。
+    historyList.style.setProperty("--columns", plan.length);
     events.forEach((event, i) => {
         const slot = historyList.children[i].firstElementChild;
-        const seen = i < visited;
+        const seen = i < cursor;
         const current = i + 1 === Math.min(cursor, events.length);
-        const overwritten = event.op === "STORE" && event.before === event.counter;
+        const mark = seen ? milestone(event, i + 1, summary, locked) : "";
         slot.className = "t" + event.id;
         slot.querySelector(".op").dataset.thread = "T" + event.id;
         slot.classList.toggle("ahead", i >= cursor);
-        slot.classList.toggle("overwritten", seen && overwritten);
+        slot.classList.toggle("overwritten", mark === "覆寫");
+        slot.classList.toggle("conflict", mark === "同讀");
+        slot.querySelector(".milestone").textContent = mark;
         slot.classList.toggle("wait-event", event.op === "WAIT");
-        slot.disabled = !seen;
+        slot.disabled = i >= visited;
         if (current) slot.setAttribute("aria-current", "step");
         else slot.removeAttribute("aria-current");
         slot.querySelector(".op").textContent = event.op;
         slot.querySelector(".value").textContent = seen ? event.counter : "—";
-        const value = seen ? `共享值 ${event.before} → ${event.counter}` : "尚未執行";
-        const detail = seen && locked ? "，" + event.message : "";
+        const value = seen ? `共享值 ${event.before} → ${event.counter}` : "尚未執行到這一步";
+        const detail = seen ? (mark ? "，" + mark : "") + "，" + event.message : "";
         const label = `事件 ${i + 1}，T${event.id} ${event.op}，${value}${detail}`;
         slot.setAttribute("aria-label", label);
-        slot.title = seen ? label + "，點選回看" : label;
+        slot.title = slot.disabled ? label : label + "，點選查看此步";
     });
 }
 
@@ -205,14 +235,17 @@ function showRequests(order) {
 function showRun(side, events) {
     // 一邊先完成時，保留最後的狀態，另一邊繼續前進。
     const pos = Math.min(cursor, events.length);
-    const state = pos ? events[pos - 1] : initial;
+    const summary = summarize(events, pos);
+    const state = summary.state;
     const done = pos === events.length;
-    const lost = done && state.counter !== 2;
+    const lost = Boolean(summary.overwrite);
     const waiting = state.op === "WAIT";
     const get = key => byId(side + key);
 
     get("Counter").textContent = state.counter;
     get("Count").textContent = state.completed + " / 6";
+    get("Events").textContent = pos;
+    get("Waits").textContent = summary.waits;
     get("Reg1").textContent = state.threads[0].register ?? "—";
     get("Reg2").textContent = state.threads[1].register ?? "—";
     get("Run").classList.toggle("lost", lost);
@@ -230,14 +263,15 @@ function showRun(side, events) {
             byId("read" + id).textContent = load?.before ?? "—";
         }
     }
-    showTimeline(get("History"), events, side === "right");
+    showTimeline(get("History"), events, side === "right", summary);
 
-    let note = side === "left" ? "兩個執行緒可同時讀取共享值。" : "先取得鎖，完成 STORE 才釋放。";
+    let note = side === "left" ? "觀察第二次 LOAD 是否發生在第一次 STORE 之前。" : "只有持鎖者可以讀取、加一並寫回。";
     if (pos) note = `T${state.id} · ${state.op}　${state.message}`;
-    if (lost) note = `T${state.id} 最後又寫入 1，覆蓋前一次更新。`;
+    if (lost) note = `事件 ${summary.firstWrite} 寫回 1。事件 ${pos} 的 T${state.id} 又寫回 1，少了一次更新。`;
+    else if (pos && summary.conflict === pos) note = "T1 與 T2 都讀到 0，各自加一也都只會得到 1。";
     else if (done) note = `T${state.id} 讀到 1，再加 1 寫回 2。`;
     get("Note").textContent = note;
-    return state;
+    return summary;
 }
 
 function renderComparison(mode) {
@@ -246,37 +280,36 @@ function renderComparison(mode) {
     const end = cursor === plan.length;
     const split = plan.findIndex(e => e.op === "WAIT") + 1;
     const status = byId("outcome");
-    const jump = byId("jump");
 
     byId("compareStep").textContent = cursor + " / " + plan.length;
     byId("compareProgress").max = plan.length;
     byId("compareProgress").value = cursor;
-    byId("next").disabled = end || timer !== null;
-    jump.hidden = !split || visited < split;
-    jump.disabled = cursor === split && timer === null;
-    jump.onclick = () => seek(split);
-    status.classList.toggle("lost", end && left.counter !== right.counter);
+    status.classList.toggle("lost", Boolean(left.overwrite));
 
     let text;
     if (end) {
         const different = left.counter !== right.counter;
-        status.textContent = different ? "相差 1" : "結果相同";
+        status.textContent = different ? "相差 " + Math.abs(left.counter - right.counter) : "結果相同";
         text = different
-            ? `無鎖時 T1 和 T2 都讀到 0。Mutex 讓 T${plan[split - 1].id} 等到解鎖才讀到 1，保留了兩次更新。`
+            ? `兩邊各執行 6 條指令。Mutex 多等了 ${right.waits} 次，讓 T${plan[split - 1].id} 等到解鎖才讀到 1，保留了兩次更新。`
             : "第一個執行緒寫回後，另一個才開始讀取。這個順序沒有競爭，兩邊都得到 2。";
     } else if (cursor === 0) {
         status.textContent = "等待操作";
-        text = "兩邊從 0 開始，各加兩次。按「下一步」或「自動播放」，比較同一組請求在兩種模式下的執行結果。";
+        text = "每個執行緒各加 1。按「下一步」觀察同一組請求，點已執行的事件可同步回看。";
     } else {
         status.textContent = timer !== null ? "播放中" : mode;
         if (cursor === split) {
-            text = `事件 ${cursor} 首次分歧。無鎖的 T${right.id} 讀到 0，Mutex 的 T${right.id} 正在等鎖，還沒讀值。`;
+            text = `事件 ${cursor} 首次分歧。無鎖的 T${right.state.id} 讀到 0，Mutex 的 T${right.state.id} 正在等鎖，還沒讀值。`;
         } else if (cursor === leftPlan.length) {
-            text = "無鎖已完成。Mutex 多了一個 WAIT 事件，還剩最後一次 STORE。";
+            text = "無鎖已發生遺失更新。Mutex 多了一個 WAIT，還剩最後一次 STORE。";
+        } else if (right.waits && cursor === right.firstWrite) {
+            text = `T${right.state.id} 寫回 1 後解鎖。等待中的執行緒現在才有機會讀取更新過的值。`;
+        } else if (right.waits && right.state.op === "LOAD") {
+            text = `T${right.state.id} 取得鎖，讀到的是 1，接下來加一就能得到 2。`;
         } else if (split && cursor > split) {
             text = "WAIT 不算指令。兩邊各前進一個事件，已完成的指令數會相差一條。";
         } else {
-            text = `事件 ${cursor} 兩邊都執行 T${right.id} 的 ${right.op}，目前共享值相同。`;
+            text = `事件 ${cursor} 兩邊都執行 T${right.state.id} 的 ${right.state.op}，目前共享值相同。`;
         }
     }
     byId("explanation").textContent = text;
@@ -286,6 +319,20 @@ function render(mode = "手動操作") {
     const playing = timer !== null;
     const complete = cursor === plan.length;
     byId("undo").disabled = cursor === 0;
+    byId("next").disabled = complete || playing;
+    const comparing = activeMode === "compare";
+    const review = comparing ? leftPlan : plan;
+    const { conflict, overwrite } = summarize(review, visited);
+    // 只讓使用者回看這輪走過的重點。改變手動路徑後會重新計算。
+    const jump = byId("jump");
+    jump.hidden = !conflict;
+    jump.disabled = cursor === conflict && !playing;
+    jump.onclick = () => seek(conflict);
+    jump.textContent = comparing ? "回看分歧點" : "回看同讀";
+    const revisit = byId("revisit");
+    revisit.hidden = !overwrite;
+    revisit.disabled = cursor === overwrite && !playing;
+    revisit.onclick = () => seek(overwrite);
     play.dataset.icon = playing ? "pause" : complete ? "replay" : "start";
     play.querySelector("span").textContent = playing ? "暫停"
         : complete ? "重新播放" : cursor ? "繼續播放" : "自動播放";
@@ -295,15 +342,17 @@ function render(mode = "手動操作") {
         return;
     }
     const useMutex = activeMode === "mutex";
-    const state = cursor === 0 ? initial : plan[cursor - 1];
-    const { counter, threads, completed } = state;
-    const lost = complete && counter !== 2;
+    const summary = summarize(plan, cursor);
+    const { state, counter, completed } = summary;
+    const lost = Boolean(summary.overwrite);
+    byId("events").textContent = cursor;
+    byId("waits").textContent = summary.waits;
     byId("counter").textContent = counter;
     byId("count").textContent = completed + " / " + byId("progress").max;
     byId("progress").value = completed;
     showLock(state);
     cards.forEach(card => showThread(card, state));
-    showTimeline(byId("history"), plan, useMutex);
+    showTimeline(byId("history"), plan, useMutex, summary);
     const matches = plan.length === defaultPlan.length && plan.every((event, i) => event.id === defaultPlan[i].id);
     scenario.value = matches ? preset : "custom";
 
@@ -313,10 +362,10 @@ function render(mode = "手動操作") {
     let explanation;
     if (complete) {
         status.textContent = lost ? "遺失更新 · Lost Update" : "符合預期";
-        const first = plan.findIndex(event => event.op === "STORE");
+        const first = summary.firstWrite;
         const last = state;
         explanation = lost
-            ? `兩邊都讀到 0。第 ${first + 1} 步 T${plan[first].id} 寫回 1，第 6 步 T${last.id} 又寫回 1，少了一次更新。`
+            ? `事件 ${first} 的 T${plan[first - 1].id} 寫回 1，事件 ${summary.overwrite} 的 T${last.id} 也用舊值算出 1。比預期少 1。`
             : `T${last.id} 讀到另一個執行緒寫回的 1，再加 1 得到 2。試試交替執行，比較結果。`;
         if (useMutex && !lost) {
             const blocked = plan.find(event => event.op === "WAIT");
@@ -327,8 +376,10 @@ function render(mode = "手動操作") {
         const last = state;
         status.textContent = playing ? "播放中" : mode;
         explanation = `事件 ${cursor} · T${last.id} ${last.op}　${last.message}`;
-        if (last.op === "LOAD" && counter === 0 && threads.every(t => t.pc > 0)) {
+        if (summary.conflict === cursor) {
             explanation += "兩邊都讀到 0，接下來的寫入可能互相覆蓋。";
+        } else if (summary.conflict && summary.firstWrite === cursor) {
+            explanation += "另一個執行緒已讀過 0，接下來會用舊值寫回。";
         }
     } else {
         status.textContent = "等待操作";
@@ -421,7 +472,6 @@ function setMode(name) {
     byId("lockInfo").hidden = name !== "mutex";
     byId("comparison").hidden = !comparing;
     byId("requestInfo").hidden = !comparing;
-    byId("next").hidden = !comparing;
     byId("jump").hidden = true;
     reset();
 }
@@ -441,6 +491,28 @@ scenario.onchange = () => {
 };
 byId("undo").onclick = () => seek(cursor - 1);
 byId("reset").onclick = reset;
+
+// 開啟解說時暫停原本的進度。只有選擇範例時才載入交替執行。
+const lesson = byId("lesson");
+byId("teach").onclick = () => {
+    if (timer !== null) seek(cursor, "已暫停");
+    lesson.showModal();
+    lesson.scrollTop = 0;
+};
+byId("closeLesson").onclick = () => lesson.close();
+for (const button of lesson.querySelectorAll("[data-demo]")) {
+    button.onclick = () => {
+        lesson.close();
+        preset = "alternate";
+        if (activeMode === "compare") reset();
+        else setMode("compare");
+        visited = Number(button.dataset.demo);
+        seek(visited, "教學示範");
+        const action = byId("next").disabled ? play : byId("next");
+        action.focus({ preventScroll: true });
+        document.querySelector(".shared").scrollIntoView({ block: "start" });
+    };
+}
 
 const theme = byId("theme");
 function applyTheme(mode) {

@@ -1,0 +1,43 @@
+.examples {
+    display: flex;
+    gap: 8px;
+    margin-top: 17px;
+}
+.examples button, #compare button {
+    color: var(--muted);
+    background: var(--field);
+    border: 1px solid var(--line);
+    padding: 7px;
+    border-radius: 8px;
+    font-size: 14px;
+}
+.examples button { flex: 1; }
+.examples button:hover, #compare button:hover, #compare button[aria-pressed="true"] {
+    color: var(--accent);
+    border-color: var(--accent);
+    background: var(--soft);
+}
+.inputs { margin: 14px 0; }
+.tabs { gap: 18px; }
+#compare { padding: 9px 0 3px; }
+#compare th, #compare td { padding: 5px 0; }
+#compare th:first-child { text-align: left; width: 23%; }
+#compare th:last-child { width: 23%; }
+#compare button { min-width: 68px; }
+#compare tr + tr { border-top: 1px solid var(--line); }
+#compare td:last-child { font-weight: 650; }
+#compare .lowest { color: var(--accent); background: var(--soft); border-radius: 7px; }
+#compare p { font-size: 13px; color: var(--muted); margin-top: 6px; }
+#compare #insight { color: var(--text); font-weight: 600; }
+@media (max-width: 1120px) {
+    .tabs { font-size: 14px; gap: 12px; }
+    .examples button { font-size: 13px; }
+}
+@media (max-width: 520px) {
+    .tabs { flex-wrap: wrap; justify-content: space-between; gap: 0 8px; }
+    #state { width: 100%; margin: 8px 0; order: 1; }
+    .tabs button { padding-block: 12px; }
+    #compare table, #compare button, #compare th { font-size: 13px; }
+    #compare button { min-width: 58px; }
+    #compare th:last-child { min-width: 58px; }
+}

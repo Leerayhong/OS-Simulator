@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>程序同步模擬器 · OS Lab</title>
+    <title>程序同步模擬器 · OS Lab v1.0</title>
     <link rel="stylesheet" href="../style.css">
     <link rel="stylesheet" href="sync.css">
     <script src="sync.js" defer></script>
@@ -23,9 +23,12 @@
     <main>
         <header>
             <div>
-                <h1>程序同步模擬器</h1>
+                <h1>程序同步模擬器 <small>v1.0</small></h1>
                 <p>Process Synchronization Simulator</p>
             </div>
+            <button id="teach" type="button" aria-haspopup="dialog">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5q5-2 9 1 4-3 9-1v14q-5-2-9 1-4-3-9-1zM12 6v14"/></svg>教學解說
+            </button>
             <button class="theme" type="button" id="theme" aria-label="切換淺色模式">
                 <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20.8 14.5A9.2 9.2 0 0 1 9.5 3.2a9.3 9.3 0 1 0 11.3 11.3Z"/></svg><span>淺色模式</span>
             </button>
@@ -48,7 +51,7 @@
                     </div>
                     <div class="actions">
                         <button type="button" id="undo" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5 3 11l6 6M4 11h11a6 6 0 0 1 6 6v2"/></svg>上一步</button>
-                        <button type="button" id="next" hidden>下一步<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5 6 6-6 6M21 11H4"/></svg></button>
+                        <button type="button" id="next">下一步<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5 6 6-6 6M21 11H4"/></svg></button>
                         <button type="button" id="reset"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10a9 9 0 1 1 1.6 7M3 4v6h6"/></svg>重設</button>
                     </div>
                 </div>
@@ -65,6 +68,10 @@
                 <div class="overview">
                     <div class="metric"><span>目前值 <small>counter</small></span><strong id="counter">0</strong></div>
                     <div class="metric"><span>預期結果</span><strong>2</strong></div>
+                    <div class="event-stats">
+                        <span>事件 <b id="events">0</b></span>
+                        <span>等待次數 <b id="waits">0</b></span>
+                    </div>
                     <div class="progress">
                         <label for="progress">已執行指令 <b id="count">0 / 6</b></label>
                         <progress id="progress" max="6" value="0"></progress>
@@ -113,6 +120,7 @@
                         <b class="t1">T1</b>
                         <b class="t2">T2</b>
                         <span>counter</span>
+                        <span>重點</span>
                     </div>
                     <ol id="history" class="track" aria-label="指令與等待事件，可點選已發生的事件回看"></ol>
                 </div>
@@ -128,7 +136,11 @@
                             <div class="t2"><dt>R2</dt><dd id="leftReg2">—</dd></div>
                         </dl>
                         <div class="run-facts">
-                            <span>已執行 <b id="leftCount"></b></span>
+                            <span>指令 <b id="leftCount"></b></span>
+                            <span>事件 <b id="leftEvents"></b></span>
+                            <span>等待次數 <b id="leftWaits"></b></span>
+                        </div>
+                        <div class="run-details">
                             <span>T1 讀入 <b id="read1">—</b></span>
                             <span>T2 讀入 <b id="read2">—</b></span>
                         </div>
@@ -138,6 +150,7 @@
                                 <b class="t1">T1</b>
                                 <b class="t2">T2</b>
                                 <span>counter</span>
+                                <span>重點</span>
                             </div>
                             <ol class="track" id="leftHistory" aria-label="無鎖時間軸，點選可同步回看"></ol>
                         </div>
@@ -154,7 +167,11 @@
                             <div class="t2"><dt>R2</dt><dd id="rightReg2">—</dd></div>
                         </dl>
                         <div class="run-facts">
-                            <span>已執行 <b id="rightCount"></b></span>
+                            <span>指令 <b id="rightCount"></b></span>
+                            <span>事件 <b id="rightEvents"></b></span>
+                            <span>等待次數 <b id="rightWaits"></b></span>
+                        </div>
+                        <div class="run-details">
                             <span>持鎖 <b id="rightOwner">無</b></span>
                             <span>等待 <b id="rightWaiting">無</b></span>
                         </div>
@@ -164,16 +181,22 @@
                                 <b class="t1">T1</b>
                                 <b class="t2">T2</b>
                                 <span>counter</span>
+                                <span>重點</span>
                             </div>
                             <ol class="track" id="rightHistory" aria-label="Mutex 互斥鎖時間軸，點選可同步回看"></ol>
                         </div>
                         <p class="run-note" id="rightNote"></p>
                     </article>
                 </div>
-                <div class="feedback" role="status" aria-atomic="true">
-                    <strong id="outcome"></strong>
-                    <p id="explanation"></p>
-                    <button id="jump" type="button" hidden>回看分歧點</button>
+                <div class="feedback">
+                    <div class="commentary" role="status" aria-atomic="true">
+                        <strong id="outcome"></strong>
+                        <p id="explanation"></p>
+                    </div>
+                    <div class="review">
+                        <button id="jump" type="button" hidden>回看分歧點</button>
+                        <button id="revisit" type="button" hidden>回看覆寫</button>
+                    </div>
                 </div>
             </section>
 
@@ -216,5 +239,39 @@
         </div>
     </main>
 </div>
+<dialog id="lesson" aria-labelledby="question">
+    <div class="title-row">
+        <h2 id="question">加了兩次，為什麼只得到 1？</h2>
+        <button type="button" id="closeLesson" aria-label="關閉教學解說">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18 18 6"/></svg>
+        </button>
+    </div>
+    <p>兩個執行緒各執行一次 <code>counter++</code>。這裡把一次加一拆成三條指令，切換執行緒的時機會影響結果。</p>
+    <ol class="pipeline">
+        <li><b>LOAD</b>讀入暫存器</li>
+        <li><b>ADD</b>暫存值加 1</li>
+        <li><b>STORE</b>寫回共享值</li>
+    </ol>
+    <h3>無鎖 <span>遺失更新（Lost Update）</span></h3>
+    <div class="example">
+        <div class="t1"><b>T1</b>讀 0 → 加到 1 → 寫回 1</div>
+        <div class="t2"><b>T2</b>也讀 0 → 加到 1 → 再寫 1</div>
+    </div>
+    <p>兩次讀取都發生在第一次寫回前。第二次寫回用了舊資料，共享值仍是 1。換個順序卻可能得到 2，這就是競爭條件。</p>
+    <h3>Mutex <span>一次只讓一個執行緒進入臨界區</span></h3>
+    <div class="example">
+        <div class="t1"><b>T1</b>取得鎖 → 讀 0 → 寫回 1 → 解鎖</div>
+        <div class="t2"><b>T2</b>等待 → 取得鎖 → 讀 1 → 寫回 2 → 解鎖</div>
+    </div>
+    <p>鎖要保護從讀取到寫回的整段操作。WAIT 表示開始等鎖，會增加事件數，六條指令的進度保持不變。</p>
+    <div class="lesson-actions">
+        <p>下方按鈕會改用「並排比較」的交替執行範例，停在指定事件。關閉視窗可保留目前進度。</p>
+        <div>
+            <button type="button" data-demo="2">02 · 同讀與等待</button>
+            <button type="button" data-demo="6">06 · 覆寫</button>
+            <button type="button" data-demo="7">07 · 比較結果</button>
+        </div>
+    </div>
+</dialog>
 </body>
 </html>

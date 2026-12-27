@@ -5,38 +5,92 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>作業系統模擬實驗室 · OS Lab</title>
     <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="home.css">
 </head>
 <body class="home">
     <main>
-        <div class="brand"><span class="mark"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="3"/><rect x="9" y="9" width="6" height="6" rx="1"/><path d="M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14 0h3m-3-6h3"/></svg></span> OS Lab</div>
+        <header>
+            <div class="brand"><span class="mark"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="3"/><rect x="9" y="9" width="6" height="6" rx="1"/><path d="M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14 0h3m-3-6h3"/></svg></span> OS Lab <small>v1.0</small></div>
+            <button class="theme" type="button" id="theme" aria-label="切換淺色模式">
+                <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>
+                <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20.8 14.5A9.2 9.2 0 0 1 9.5 3.2a9.3 9.3 0 1 0 11.3 11.3Z"/></svg>
+                <span>淺色模式</span>
+            </button>
+        </header>
         <h1>作業系統模擬實驗室</h1>
         <nav aria-label="模擬器入口">
-            <a class="panel" href="task1/index.html" data-ready>
-                <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="3"/><rect x="9" y="9" width="6" height="6" rx="1"/><path d="M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14 0h3m-3-6h3"/></svg>
-                <h2>CPU 排程</h2>
-                <p>FCFS、SJF、Round Robin</p>
-                <span>進入模擬器 →</span>
+            <a class="panel" href="task1/index.html" data-ready aria-labelledby="cpu-title">
+                <div class="module"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="3"/><rect x="9" y="9" width="6" height="6" rx="1"/><path d="M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14 0h3m-3-6h3"/></svg>Task 01</div>
+                <h2 id="cpu-title">CPU 排程</h2>
+                <p>比較 FCFS、SJF 與 RR 的等待時間。</p>
+                <div class="sample" aria-hidden="true">
+                    <div class="caption"><b>Round Robin</b>時間片 2</div>
+                    <!-- 預設範例的抵達時間為 0、1、2，執行時間為 5、3、1。 -->
+                    <div class="schedule">
+                        <b data-name="P1">P1</b><b data-name="P2">P2</b><b data-name="P3">P3</b>
+                        <b data-name="P1">P1</b><b data-name="P2">P2</b><b data-name="P1">P1</b>
+                        <i>0</i><i>2</i><i>4</i><i>5</i><i>7</i><i>8</i><i>9</i>
+                    </div>
+                </div>
+                <span class="open">進入模擬器 <b aria-hidden="true">→</b></span>
             </a>
-            <a class="panel" href="task2/index.html" data-ready>
-                <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 11a9 9 0 0 1 15-5l2 2m1-5v6h-6m6 4a9 9 0 0 1-15 5l-2-2m-1 5v-6h6"/></svg>
-                <h2>程序同步</h2>
-                <p>無鎖與 Mutex 並排比較</p>
-                <span>進入模擬器 →</span>
+            <a class="panel" href="task2/index.html" data-ready aria-labelledby="sync-title">
+                <div class="module"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 11a9 9 0 0 1 15-5l2 2m1-5v6h-6m6 4a9 9 0 0 1-15 5l-2-2m-1 5v-6h6"/></svg>Task 02</div>
+                <h2 id="sync-title">程序同步</h2>
+                <p>交錯執行兩個執行緒，觀察 Mutex 如何避免遺失更新。</p>
+                <div class="sample" aria-hidden="true">
+                    <div class="caption"><b>Mutex</b>交替執行</div>
+                    <div class="lock">
+                        <i>T1</i><b>LOAD</b><em>持鎖中</em>
+                        <i>T2</i><b>WAIT</b><em>等待鎖</em>
+                    </div>
+                </div>
+                <span class="open">進入模擬器 <b aria-hidden="true">→</b></span>
             </a>
-            <a class="panel" href="task3/index.html">
-                <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg>
-                <h2>頁面置換</h2>
-                <p>Page Replacement</p>
-                <span>尚未實作</span>
+            <a class="panel" href="task3/index.html" data-ready aria-labelledby="page-title">
+                <div class="module"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg>Task 03</div>
+                <h2 id="page-title">頁面置換</h2>
+                <p>改變頁框數量，比較 FIFO 與 LRU 的缺頁次數。</p>
+                <div class="sample" aria-hidden="true">
+                    <div class="caption"><b>FIFO</b>3 個頁框</div>
+                    <!-- 第四次命中不改變 FIFO 順序，第五次存取時淘汰頁面 1。 -->
+                    <div class="frames">
+                        <i>頁碼</i><i>1</i><i>2</i><i>3</i><i>1</i><i>4</i>
+                        <i>F1</i><b>1</b><b>1</b><b>1</b><b class="hit">1</b><b class="swap">4</b>
+                        <i>F2</i><b>–</b><b>2</b><b>2</b><b>2</b><b>2</b>
+                        <i>F3</i><b>–</b><b>–</b><b>3</b><b>3</b><b>3</b>
+                    </div>
+                </div>
+                <span class="open">進入模擬器 <b aria-hidden="true">→</b></span>
             </a>
         </nav>
     </main>
     <script>
-        try {
-            if (localStorage.getItem("oslab-theme") === "light") document.documentElement.dataset.theme = "light";
-        } catch {
-            // 不支援本機儲存時使用預設深色。
+        const theme = document.getElementById("theme");
+        function applyTheme(mode) {
+            document.documentElement.dataset.theme = mode;
+            const label = mode === "dark" ? "淺色模式" : "深色模式";
+            theme.querySelector("span").textContent = label;
+            theme.setAttribute("aria-label", "切換" + label);
         }
+        function readTheme() {
+            try {
+                applyTheme(localStorage.getItem("oslab-theme") === "light" ? "light" : "dark");
+            } catch {
+                // 本機儲存空間停用時，保留頁面目前的配色。
+            }
+        }
+        readTheme();
+        window.addEventListener("pageshow", readTheme);
+        theme.onclick = () => {
+            const mode = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+            applyTheme(mode);
+            try {
+                localStorage.setItem("oslab-theme", mode);
+            } catch {
+                // 目前頁面仍可切換配色。
+            }
+        };
     </script>
 </body>
 </html>

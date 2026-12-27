@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>CPU 排程模擬器 · OS Lab</title>
     <link rel="stylesheet" href="../style.css">
+    <link rel="stylesheet" href="cpu.css">
     <script src="cpu.js" defer></script>
 </head>
 <body>
@@ -35,6 +36,10 @@
                 <div class="title-row">
                     <h2 id="setup"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2.5"/><circle cx="15" cy="17" r="2.5"/></svg>行程設定</h2>
                     <button id="reset" type="button"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 10a9 9 0 1 1 1.6 7M3 4v6h6"/></svg>重設</button>
+                </div>
+                <div class="examples" role="group" aria-label="載入範例並執行 RR">
+                    <button type="button" id="sample-a">A · 交錯抵達</button>
+                    <button type="button" id="sample-b">B · CPU 閒置</button>
                 </div>
                 <form id="cpu">
                     <table class="inputs" aria-label="三個行程的時間參數">
@@ -94,6 +99,7 @@
                 <div class="tabs">
                     <button id="show-jobs" aria-controls="jobs" aria-pressed="true">行程明細</button>
                     <button id="show-log" aria-controls="result" aria-pressed="false">執行紀錄</button>
+                    <button id="show-compare" aria-controls="compare" aria-pressed="false">演算法比較</button>
                     <span id="state" role="status"></span>
                 </div>
                 <div id="jobs">
@@ -105,6 +111,20 @@
                     </table>
                 </div>
                 <pre id="result" hidden tabindex="0"></pre>
+                <div id="compare" hidden>
+                    <table aria-label="同一組行程在三種排程下的等待時間">
+                        <thead>
+                            <tr><th>排程</th><th>P1</th><th>P2</th><th>P3</th><th>平均等待</th></tr>
+                        </thead>
+                        <tbody id="compare-rows">
+                            <tr><th scope="row"><button type="button" data-method="FCFS">FCFS</button></th><td></td><td></td><td></td><td></td></tr>
+                            <tr><th scope="row"><button type="button" data-method="SJF">SJF</button></th><td></td><td></td><td></td><td></td></tr>
+                            <tr><th scope="row"><button type="button" data-method="RR">RR</button></th><td></td><td></td><td></td><td></td></tr>
+                        </tbody>
+                    </table>
+                    <p id="insight" role="status"></p>
+                    <p>點選排程名稱切換甘特圖。等待時間 = 完成時刻 − 抵達時間 − 執行時間。</p>
+                </div>
             </section>
         </div>
     </main>

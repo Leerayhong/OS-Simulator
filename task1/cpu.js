@@ -20,6 +20,22 @@ function readJobs() {
 
     return jobs;
 }
+
+// 排程只產生區段和紀錄。比較時共用演算法，只畫出選取的甘特圖。
+function summarize(jobs, blocks, log) {
+    const finished = new Map();
+    for (const block of blocks) {
+        if (block.name !== "Idle") {
+            // RR 可能多次執行同一行程，最後一段的結束時間才是完成時刻。
+            finished.set(block.name, block.end);
+        }
+    }
+    const waits = jobs.map(job => finished.get(job.name) - job.arrival - job.burst);
+    const average = waits.reduce((sum, wait) => sum + wait, 0) / jobs.length;
+    log += "平均等待時間 " + average.toFixed(2);
+    return { blocks, log, finished, waits, average, time: blocks.at(-1).end };
+}
+
 function runSchedule(jobs, algorithm) {
 
     const remaining = jobs.slice();
@@ -27,11 +43,8 @@ function runSchedule(jobs, algorithm) {
     remaining.sort((a, b) => a.arrival - b.arrival);
 
     let time = 0;
-    let totalWait = 0;
-
-    result.textContent = "";
-    chart.replaceChildren();
-    chart.scrollLeft = 0;
+    const blocks = [];
+    let log = "";
 
     while (remaining.length > 0) {
 
@@ -50,21 +63,17 @@ function runSchedule(jobs, algorithm) {
         const wait = start - job.arrival;
 
         if (start > time) {
-            drawBlock("Idle", time, start);
-            result.textContent += `Idle  ${time}～${start}\n`;
+            blocks.push({ name: "Idle", start: time, end: start });
+            log += `Idle  ${time}～${start}\n`;
         }
 
-        result.textContent += `${job.name}  ${start}～${end}  等待 ${wait}\n`;
-        drawBlock(job.name, start, end);
-        totalWait += wait;
+        log += `${job.name}  ${start}～${end}  等待 ${wait}\n`;
+        blocks.push({ name: job.name, start, end });
         time = end;
 
     }
 
-    const average = totalWait / jobs.length;
-
-    result.textContent += "平均等待時間 " + average.toFixed(2);
-    return { time, average };
+    return summarize(jobs, blocks, log);
 }
 
 function findSJFIndex(remaining, start) {
@@ -122,15 +131,8 @@ function runRR(jobs, quantum) {
     // CPU 時間從 0 開始
     let time = 0;
 
-    // 初始化總等待時間
-    let totalWait = 0;
-
-    // 清除上一次的文字結果
-    result.textContent = "";
-
-    // 清除上一次的甘特圖
-    chart.replaceChildren();
-    chart.scrollLeft = 0;
+    const blocks = [];
+    let log = "";
 
     // 還有尚未抵達或正在等待的行程就繼續
     while (pending.length > 0 || ready.length > 0) {
@@ -144,11 +146,11 @@ function runRR(jobs, quantum) {
             // 判斷 CPU 是否需要閒置
             if (time < next) {
 
-                // 畫出 Idle 區塊
-                drawBlock("Idle", time, next);
+                // 記錄 Idle 區塊
+                blocks.push({ name: "Idle", start: time, end: next });
 
                 // 顯示 Idle 時間
-                result.textContent += `Idle  ${time}～${next}\n`;
+                log += `Idle  ${time}～${next}\n`;
 
                 // 將時間推進到下一個行程抵達時
                 time = next;
@@ -167,11 +169,11 @@ function runRR(jobs, quantum) {
         // 計算這一輪的結束時間
         const end = time + duration;
 
-        // 畫出本輪甘特圖
-        drawBlock(job.name, time, end);
+        // 記錄這一輪的執行區間
+        blocks.push({ name: job.name, start: time, end });
 
         // 顯示本輪執行區間
-        result.textContent += `${job.name}  ${time}～${end}\n`;
+        log += `${job.name}  ${time}～${end}\n`;
 
         // 扣除已經執行的時間
         job.left -= duration;
@@ -193,22 +195,13 @@ function runRR(jobs, quantum) {
             // 已完成，計算總等待時間
             const wait = time - job.arrival - job.burst;
 
-            // 累加等待時間
-            totalWait += wait;
-
             // 顯示完成結果
-            result.textContent += `${job.name} 完成，等待 ${wait}\n`;
+            log += `${job.name} 完成，等待 ${wait}\n`;
         }
 
     }
 
-    // 計算平均等待時間
-    const average = totalWait / jobs.length;
-
-    // 顯示小數點後兩位
-    result.textContent += "平均等待時間 " + average.toFixed(2);
-    return { time, average };
-
+    return summarize(jobs, blocks, log);
 }
 
 const quantum = document.getElementById("quantum");
@@ -218,6 +211,9 @@ const rows = document.getElementById("rows");
 const jobsView = document.getElementById("jobs");
 const showJobs = document.getElementById("show-jobs");
 const showLog = document.getElementById("show-log");
+const showCompare = document.getElementById("show-compare");
+const compareView = document.getElementById("compare");
+const methodButtons = document.querySelectorAll("#compare-rows button");
 const theme = document.getElementById("theme");
 
 // 每一格依實際執行時間分配寬度。數字只在區間的起點顯示一次。
@@ -242,9 +238,11 @@ function drawBlock(name, start, end) {
 }
 
 function showSummary(jobs, algorithm, summary) {
-    const { time, average } = summary;
-    const blocks = Array.from(chart.children);
-    const shortest = Math.min(...blocks.map(block => block.dataset.end - block.dataset.start));
+    const { time, average, blocks, finished, waits, log } = summary;
+    result.textContent = log;
+    chart.replaceChildren();
+    for (const block of blocks) drawBlock(block.name, block.start, block.end);
+    const shortest = Math.min(...blocks.map(block => block.end - block.start));
     // 短排程可在窄螢幕完整呈現，長排程保留時間刻度的空間。
     const minWidth = time <= 10 ? 29 : time <= 99 ? 36 : 48;
     chart.style.setProperty("--unit", minWidth / shortest + "px");
@@ -253,18 +251,10 @@ function showSummary(jobs, algorithm, summary) {
     lastTick.textContent = time;
     chart.lastElementChild.append(lastTick);
 
-    // 同一行程在 RR 可能有很多段，最後一段的結束時間才是完成時間。
-    const finished = new Map();
-    for (const block of blocks) {
-        if (block.dataset.name !== "Idle") {
-            finished.set(block.dataset.name, Number(block.dataset.end));
-        }
-    }
-
     rows.replaceChildren();
-    for (const job of jobs) {
+    for (const [index, job] of jobs.entries()) {
         const end = finished.get(job.name);
-        const wait = end - job.arrival - job.burst;
+        const wait = waits[index];
         const row = rows.insertRow();
         const label = document.createElement("th");
         label.scope = "row";
@@ -298,13 +288,37 @@ function updateMode() {
     document.getElementById("description").textContent = descriptions[algorithm];
 }
 
+function showComparison(summaries, selected, slice) {
+    const best = Math.min(...Object.values(summaries).filter(Boolean).map(run => run.average));
+    const leaders = [];
+    for (const button of methodButtons) {
+        const algorithm = button.dataset.method;
+        const summary = summaries[algorithm];
+        const cells = button.closest("tr").querySelectorAll("td");
+        button.setAttribute("aria-pressed", String(algorithm === selected));
+        const values = summary ? [...summary.waits, summary.average.toFixed(2)] : ["—", "—", "—", "—"];
+        cells.forEach((cell, i) => { cell.textContent = values[i]; });
+        const isBest = summary?.average === best;
+        cells[3].classList.toggle("lowest", isBest);
+        if (isBest) leaders.push(algorithm);
+    }
+    document.getElementById("insight").textContent = summaries.RR
+        ? `RR 時間片 ${slice}。這組輸入的最低平均等待時間為 ${best.toFixed(2)}（${leaders.join("、")}）。`
+        : "選取 RR 並填入正整數時間片，即可比較三種排程。";
+}
+
 function simulate() {
     const jobs = readJobs();
     const algorithm = form.elements.algorithm.value;
-    const summary = algorithm === "RR"
-        ? runRR(jobs, quantum.valueAsNumber)
-        : runSchedule(jobs, algorithm);
-    if (summary) showSummary(jobs, algorithm, summary);
+    const slice = quantum.valueAsNumber;
+    // 切換到 FCFS 或 SJF 後，無效的時間片不應阻擋這兩種排程。
+    const summaries = {
+        FCFS: runSchedule(jobs, "FCFS"),
+        SJF: runSchedule(jobs, "SJF"),
+        RR: Number.isInteger(slice) && slice >= 1 ? runRR(jobs, slice) : null
+    };
+    showSummary(jobs, algorithm, summaries[algorithm]);
+    showComparison(summaries, algorithm, slice);
 }
 
 form.onsubmit = function (event) {
@@ -324,19 +338,46 @@ for (const control of form.elements) {
     });
 }
 
-function selectView(logVisible) {
-    jobsView.hidden = logVisible;
-    result.hidden = !logVisible;
-    showJobs.setAttribute("aria-pressed", String(!logVisible));
-    showLog.setAttribute("aria-pressed", String(logVisible));
+function selectView(active) {
+    for (const [button, view] of [[showJobs, jobsView], [showLog, result], [showCompare, compareView]]) {
+        view.hidden = button !== active;
+        button.setAttribute("aria-pressed", String(button === active));
+    }
 }
 
-showJobs.onclick = () => selectView(false);
-showLog.onclick = () => selectView(true);
+showJobs.onclick = () => selectView(showJobs);
+showLog.onclick = () => selectView(showLog);
+showCompare.onclick = () => {
+    if (!form.reportValidity()) return;
+    simulate();
+    selectView(showCompare);
+};
+for (const button of methodButtons) {
+    button.onclick = () => {
+        form.elements.algorithm.value = button.dataset.method;
+        updateMode();
+        state.textContent = "待重新執行";
+        state.classList.add("pending");
+        form.requestSubmit();
+    };
+}
+
+function loadExample(times, slice) {
+    form.querySelectorAll('input[type="number"]').forEach((input, i) => {
+        input.value = times[i];
+    });
+    form.elements.algorithm.value = "RR";
+    quantum.value = slice;
+    updateMode();
+    selectView(showCompare);
+    form.requestSubmit();
+}
+document.getElementById("sample-a").onclick = () => loadExample([0, 5, 1, 3, 2, 1], 2);
+document.getElementById("sample-b").onclick = () => loadExample([1, 2, 5, 4, 5, 1], 1);
 document.getElementById("reset").onclick = () => {
     form.reset();
     updateMode();
-    selectView(false);
+    selectView(showJobs);
     simulate();
 };
 
