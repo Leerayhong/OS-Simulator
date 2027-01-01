@@ -239,7 +239,8 @@ function showRun(side, events) {
     const state = summary.state;
     const done = pos === events.length;
     const lost = Boolean(summary.overwrite);
-    const waiting = state.op === "WAIT";
+    // WAIT 只發生一次，等待狀態會持續到另一個執行緒解鎖。
+    const waiting = state.waiting !== null;
     const get = key => byId(side + key);
 
     get("Counter").textContent = state.counter;
@@ -326,17 +327,19 @@ function render(mode = "手動操作") {
     // 只讓使用者回看這輪走過的重點。改變手動路徑後會重新計算。
     const jump = byId("jump");
     jump.hidden = !conflict;
-    jump.disabled = cursor === conflict && !playing;
+    jump.disabled = !conflict || (cursor === conflict && !playing);
     jump.onclick = () => seek(conflict);
     jump.textContent = comparing ? "回看分歧點" : "回看同讀";
     const revisit = byId("revisit");
     revisit.hidden = !overwrite;
-    revisit.disabled = cursor === overwrite && !playing;
+    revisit.disabled = !overwrite || (cursor === overwrite && !playing);
     revisit.onclick = () => seek(overwrite);
     play.dataset.icon = playing ? "pause" : complete ? "replay" : "start";
     play.querySelector("span").textContent = playing ? "暫停"
         : complete ? "重新播放" : cursor ? "繼續播放" : "自動播放";
     if (activeMode === "compare") {
+        // 並排時只允許共同前進，忽略切換前的單一執行緒操作。
+        for (const card of cards) card.button.disabled = true;
         scenario.value = preset;
         renderComparison(mode);
         return;
@@ -398,7 +401,6 @@ function stop() {
 function seek(step, mode = "回看中") {
     stop();
     cursor = step;
-    if (cursor === 0) visited = 0;
     render(mode);
 }
 
@@ -421,13 +423,16 @@ play.onclick = () => {
     if (timer !== null) {
         seek(cursor, "已暫停");
     } else if (cursor === 0 || cursor === plan.length) {
+        if (cursor === plan.length) visited = 0;
         cursor = 0;
-        visited = 0;
         advance();
     } else {
         schedule();
     }
 };
+document.addEventListener("visibilitychange", () => {
+    if (document.hidden && timer !== null) seek(cursor, "已暫停");
+});
 speed.onchange = () => {
     if (timer !== null) schedule();
 };
@@ -451,6 +456,7 @@ for (const card of cards) {
 function reset() {
     const order = presets[preset];
     const comparing = activeMode === "compare";
+    visited = 0;
     defaultPlan = simulate(order, activeMode !== "unlocked");
     plan = defaultPlan;
     leftPlan = comparing ? simulate(order, false) : [];
@@ -476,8 +482,22 @@ function setMode(name) {
     reset();
 }
 
+// 手動改走其他順序後，切換模式時沿用目前時間軸。WAIT 是該執行緒
+// 第一次要求讀取的時機，解鎖後重試 LOAD 不再算一次請求。
+function currentPreset() {
+    if (scenario.value !== "custom") return preset;
+    const blocked = plan.find(event => event.op === "WAIT");
+    const order = plan.filter(event => !(event.op === "LOAD" && event.id === blocked?.id))
+        .map(event => event.id).join("");
+    return Object.keys(presets).find(key => presets[key].join("") === order);
+}
+
 for (const button of document.querySelectorAll(".mode button")) {
-    button.onclick = () => setMode(button.id);
+    button.onclick = () => {
+        if (activeMode === button.id) return;
+        preset = currentPreset();
+        setMode(button.id);
+    };
 }
 byId("next").onclick = () => {
     if (timer !== null || cursor >= plan.length) return;
@@ -500,44 +520,123 @@ byId("teach").onclick = () => {
     lesson.scrollTop = 0;
 };
 byId("closeLesson").onclick = () => lesson.close();
+// 解說、總覽與首頁練習都用同一條並排時間軸，不重寫模擬結果。
+function inspectOrder(key, step, source) {
+    preset = key;
+    if (activeMode === "compare") reset();
+    else setMode("compare");
+    visited = step;
+    seek(step, source);
+    const action = byId("next").disabled ? play : byId("next");
+    action.focus({ preventScroll: true });
+    document.querySelector(".shared").scrollIntoView({ block: "start" });
+}
+
 for (const button of lesson.querySelectorAll("[data-demo]")) {
     button.onclick = () => {
         lesson.close();
-        preset = "alternate";
-        if (activeMode === "compare") reset();
-        else setMode("compare");
-        visited = Number(button.dataset.demo);
-        seek(visited, "教學示範");
-        const action = byId("next").disabled ? play : byId("next");
-        action.focus({ preventScroll: true });
-        document.querySelector(".shared").scrollIntoView({ block: "start" });
+        inspectOrder("alternate", Number(button.dataset.demo), "教學示範");
     };
 }
 
-const theme = byId("theme");
-function applyTheme(mode) {
-    document.documentElement.dataset.theme = mode;
-    const target = mode === "dark" ? "淺色模式" : "深色模式";
-    theme.querySelector("span").textContent = target;
-    theme.setAttribute("aria-label", "切換" + target);
+// 每一列都由模擬器實際跑完兩種模式，與單步執行共用判定規則。
+const orderDialog = byId("orderDialog");
+const filters = orderDialog.querySelectorAll("[data-filter]");
+function makeOrderButton(key, order, left, right) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "order-row";
+    button.dataset.order = order.join("");
+    button.dataset.result = left.overwrite ? "lost" : "kept";
+    const jumpTo = left.conflict || right.completed + right.waits;
+    const label = left.conflict ? "第 " + jumpTo + " 步" : "結果";
+    const sequence = order.map(id => "T" + id).join("、");
+    button.setAttribute("aria-label",
+        sequence + "。無鎖結果 " + left.counter + "，Mutex 結果 " + right.counter +
+        (left.conflict ? "，看第 " + jumpTo + " 步首次分歧" : "，看並排結果"));
+    const strip = document.createElement("span");
+    strip.className = "order-strip";
+    for (const id of order) {
+        const chip = document.createElement("span");
+        chip.className = "t" + id;
+        chip.textContent = "T" + id;
+        strip.append(chip);
+    }
+    button.append(strip);
+    for (const count of [left.counter, right.counter]) {
+        const number = document.createElement("b");
+        number.textContent = count;
+        button.append(number);
+    }
+    const target = document.createElement("span");
+    target.textContent = label;
+    button.append(target);
+    button.onclick = () => {
+        orderDialog.close();
+        inspectOrder(key, jumpTo, "順序比較");
+    };
+    return button;
 }
 
-let initialTheme = "dark";
-try {
-    if (localStorage.getItem("oslab-theme") === "light") initialTheme = "light";
-} catch {
-    // 關閉網站儲存空間時仍可切換配色。
-}
-applyTheme(initialTheme);
-theme.onclick = () => {
-    const mode = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
-    applyTheme(mode);
-    try {
-        localStorage.setItem("oslab-theme", mode);
-    } catch {
-        // 此次選擇只在目前頁面生效。
+function buildOrders() {
+    const entries = Object.entries(presets).sort((a, b) => a[1].join("").localeCompare(b[1].join("")));
+    let lost = 0;
+    let kept = 0;
+    for (const [key, order] of entries) {
+        const unlocked = simulate(order, false);
+        const mutex = simulate(order, true);
+        const left = summarize(unlocked, unlocked.length);
+        const right = summarize(mutex, mutex.length);
+        if (left.overwrite) lost++;
+        if (right.counter === 2) kept++;
+        byId("firstT" + order[0]).append(makeOrderButton(key, order, left, right));
     }
+    for (const [id, count] of [["lost", lost], ["kept", kept]]) {
+        byId(id + "Total").textContent = count + " / " + entries.length;
+        byId(id + "Meter").style.setProperty("--filled", count);
+    }
+}
+
+function showOrders(filter) {
+    for (const button of filters) {
+        button.setAttribute("aria-pressed", String(button.dataset.filter === filter));
+    }
+    let count = 0;
+    for (const row of orderDialog.querySelectorAll("[data-order]")) {
+        row.hidden = filter !== "all" && filter !== row.dataset.result;
+        if (!row.hidden) count++;
+    }
+    byId("orderCount").textContent = count + " 種";
+    byId("orderGuide").textContent = {
+        all: "點選一列，並排回看首次分歧。沒有分歧時，直接看最終結果。",
+        lost: "第一次寫回前，兩個執行緒都讀到了 0。點選一列，回看第二次讀取的時機。",
+        kept: "一個執行緒先完成寫回，另一個才讀到 1。點選一列，對照兩邊的結果。"
+    }[filter];
+    byId("orderGroups").scrollTop = 0;
+}
+for (const button of filters) {
+    button.onclick = () => showOrders(button.dataset.filter);
+}
+byId("openOrders").onclick = () => {
+    if (timer !== null) seek(cursor, "已暫停");
+    if (!byId("firstT1").childElementCount) buildOrders();
+    orderDialog.showModal();
+    showOrders("all");
+    orderDialog.scrollTop = 0;
 };
+byId("closeOrders").onclick = () => orderDialog.close();
 
 addOrders();
 reset();
+if (location.hash === "#practice") inspectOrder("alternate", 2, "預測挑戰");
+
+// 瀏覽器上一頁可能在 load 之後才還原下拉選單，但不會觸發 change。
+window.addEventListener("pageshow", event => {
+    if (event.persisted || scenario.value === preset) return;
+    if (location.hash !== "#practice" && Object.hasOwn(presets, scenario.value)) {
+        preset = scenario.value;
+        reset();
+    } else {
+        scenario.value = preset;
+    }
+});

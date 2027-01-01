@@ -3,26 +3,42 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>作業系統模擬實驗室 · OS Lab</title>
+    <title>作業系統模擬實驗室 · OS Lab v1.1.1</title>
     <link rel="stylesheet" href="style.css">
     <link rel="stylesheet" href="home.css">
+    <script src="lab.js" defer></script>
+    <script src="practice.js" defer></script>
 </head>
 <body class="home">
     <main>
         <header>
-            <div class="brand"><span class="mark"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="3"/><rect x="9" y="9" width="6" height="6" rx="1"/><path d="M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14 0h3m-3-6h3"/></svg></span> OS Lab <small>v1.0</small></div>
+            <div class="brand"><span class="mark"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="3"/><rect x="9" y="9" width="6" height="6" rx="1"/><path d="M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14 0h3m-3-6h3"/></svg></span> OS Lab <small>v1.1.1</small></div>
+            <a class="to-practice" href="#practice">
+                <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg>預測挑戰
+            </a>
             <button class="theme" type="button" id="theme" aria-label="切換淺色模式">
                 <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>
                 <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20.8 14.5A9.2 9.2 0 0 1 9.5 3.2a9.3 9.3 0 1 0 11.3 11.3Z"/></svg>
                 <span>淺色模式</span>
             </button>
         </header>
-        <h1>作業系統模擬實驗室</h1>
+        <div class="intro">
+            <h1>作業系統模擬實驗室</h1>
+            <svg class="traces" aria-hidden="true" viewBox="0 0 360 70">
+                <g stroke="currentColor" stroke-width="1.3">
+                    <path d="M1 53h62l30-30h70l25 25h74l32-32h49M20 64h52l30-30h55l25 25h87l32-32h59M70 12h99l25 25h63l33-33h32"/>
+                    <path d="M211 12h21l8 8h14M301 53h40"/>
+                </g>
+                <g fill="var(--accent)" stroke="none">
+                    <circle cx="63" cy="53" r="3"/><circle cx="163" cy="23" r="3"/><circle cx="188" cy="48" r="3"/><circle cx="294" cy="16" r="3"/><circle cx="341" cy="53" r="3"/>
+                </g>
+            </svg>
+        </div>
         <nav aria-label="模擬器入口">
             <a class="panel" href="task1/index.html" data-ready aria-labelledby="cpu-title">
                 <div class="module"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="3"/><rect x="9" y="9" width="6" height="6" rx="1"/><path d="M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14 0h3m-3-6h3"/></svg>Task 01</div>
                 <h2 id="cpu-title">CPU 排程</h2>
-                <p>比較 FCFS、SJF 與 RR 的等待時間。</p>
+                <p>點選甘特圖，看 CPU 如何從就緒佇列挑出下一個行程。</p>
                 <div class="sample" aria-hidden="true">
                     <div class="caption"><b>Round Robin</b>時間片 2</div>
                     <!-- 預設範例的抵達時間為 0、1、2，執行時間為 5、3、1。 -->
@@ -37,7 +53,7 @@
             <a class="panel" href="task2/index.html" data-ready aria-labelledby="sync-title">
                 <div class="module"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 11a9 9 0 0 1 15-5l2 2m1-5v6h-6m6 4a9 9 0 0 1-15 5l-2-2m-1 5v-6h6"/></svg>Task 02</div>
                 <h2 id="sync-title">程序同步</h2>
-                <p>交錯執行兩個執行緒，觀察 Mutex 如何避免遺失更新。</p>
+                <p>比較 20 種執行順序，找出哪一次寫回讓計數器少加了 1。</p>
                 <div class="sample" aria-hidden="true">
                     <div class="caption"><b>Mutex</b>交替執行</div>
                     <div class="lock">
@@ -50,7 +66,7 @@
             <a class="panel" href="task3/index.html" data-ready aria-labelledby="page-title">
                 <div class="module"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg>Task 03</div>
                 <h2 id="page-title">頁面置換</h2>
-                <p>改變頁框數量，比較 FIFO 與 LRU 的缺頁次數。</p>
+                <p>比較 FIFO 和 LRU，找出增加頁框卻更常缺頁的情況。</p>
                 <div class="sample" aria-hidden="true">
                     <div class="caption"><b>FIFO</b>3 個頁框</div>
                     <!-- 第四次命中不改變 FIFO 順序，第五次存取時淘汰頁面 1。 -->
@@ -64,33 +80,35 @@
                 <span class="open">進入模擬器 <b aria-hidden="true">→</b></span>
             </a>
         </nav>
+        <section class="panel practice" id="practice" aria-labelledby="practice-title" tabindex="-1" hidden>
+            <div class="practice-bar">
+                <h2 id="practice-title">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg>
+                    預測挑戰
+                </h2>
+                <span id="score" role="status"></span>
+                <div class="topics" role="group" aria-label="選擇挑戰主題">
+                    <button type="button" data-topic="0">CPU 排程</button>
+                    <button type="button" data-topic="1">程序同步</button>
+                    <button type="button" data-topic="2">頁面置換</button>
+                </div>
+            </div>
+            <p id="storage-note" role="status" hidden>瀏覽器無法儲存進度，目前只能在此頁作答。重新整理或離開後可能遺失進度。</p>
+            <div class="exercise">
+                <div class="prompt">
+                    <p id="question"></p>
+                    <p id="given"></p>
+                </div>
+                <div id="choices" role="group" aria-labelledby="question" aria-describedby="given"></div>
+            </div>
+            <div id="followup" hidden>
+                <p id="feedback" aria-live="polite"></p>
+                <div class="practice-actions">
+                    <a id="verify" href="task1/index.html#practice">到模擬器驗證 <b aria-hidden="true">→</b></a>
+                    <button id="next-topic" type="button">下一題</button>
+                </div>
+            </div>
+        </section>
     </main>
-    <script>
-        const theme = document.getElementById("theme");
-        function applyTheme(mode) {
-            document.documentElement.dataset.theme = mode;
-            const label = mode === "dark" ? "淺色模式" : "深色模式";
-            theme.querySelector("span").textContent = label;
-            theme.setAttribute("aria-label", "切換" + label);
-        }
-        function readTheme() {
-            try {
-                applyTheme(localStorage.getItem("oslab-theme") === "light" ? "light" : "dark");
-            } catch {
-                // 本機儲存空間停用時，保留頁面目前的配色。
-            }
-        }
-        readTheme();
-        window.addEventListener("pageshow", readTheme);
-        theme.onclick = () => {
-            const mode = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
-            applyTheme(mode);
-            try {
-                localStorage.setItem("oslab-theme", mode);
-            } catch {
-                // 目前頁面仍可切換配色。
-            }
-        };
-    </script>
 </body>
 </html>

@@ -3,9 +3,10 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>CPU 排程模擬器 · OS Lab</title>
+    <title>CPU 排程模擬器 · OS Lab v1.1.1</title>
     <link rel="stylesheet" href="../style.css">
     <link rel="stylesheet" href="cpu.css">
+    <script src="../lab.js" defer></script>
     <script src="cpu.js" defer></script>
 </head>
 <body>
@@ -17,7 +18,7 @@
             <a href="../task2/index.html"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 11a9 9 0 0 1 15-5l2 2m1-5v6h-6m6 4a9 9 0 0 1-15 5l-2-2m-1 5v-6h6"/></svg>程序同步</a>
             <a href="../task3/index.html"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg>頁面置換</a>
         </nav>
-        <a class="desktop" href="../index.html"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2.5" y="3.5" width="19" height="13" rx="2"/><path d="M8 21h8m-4-4v4"/></svg>返回桌面</a>
+        <a class="desktop" href="../index.html"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2.5" y="3.5" width="19" height="13" rx="2"/><path d="M8 21h8m-4-4v4"/></svg>返回首頁</a>
     </aside>
 
     <main>
@@ -87,8 +88,24 @@
                     <h2 id="timeline"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h5l3.5-9L15 21l3-9h4"/></svg>甘特圖</h2>
                     <span id="method"></span>
                 </div>
-                <div id="chart" tabindex="0" role="region" aria-label="CPU 執行時間軸，可左右捲動"></div>
-                <dl class="stats" aria-live="polite">
+                <p id="cpu-pending" hidden>下方圖表尚未套用目前的輸入。請確認設定後按「執行模擬」。</p>
+                <div id="chart" role="group" aria-label="點選甘特圖查看排程，用左右鍵切換區段"></div>
+                <section id="cpu-explorer" aria-label="逐段查看排程">
+                    <div class="cpu-controls">
+                        <button id="cpu-play" type="button">播放</button>
+                        <button id="cpu-prev" type="button" aria-label="上一段" title="上一段"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button>
+                        <input id="cpu-scrub" type="range" min="1" value="1" aria-label="選取甘特圖區段">
+                        <button id="cpu-next" type="button" aria-label="下一段" title="下一段"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button>
+                        <span id="cpu-position"></span>
+                    </div>
+                    <div class="cpu-queue-heading">
+                        <h3>就緒佇列 <span>派送前</span></h3>
+                        <span id="cpu-time"></span>
+                    </div>
+                    <div id="cpu-queue" aria-label="派送順序與剩餘執行時間" role="list"></div>
+                    <p id="cpu-why" aria-live="polite" aria-atomic="true"></p>
+                </section>
+                <dl class="stats" aria-label="完整排程統計" aria-live="polite">
                     <div><dt>平均等待時間</dt><dd id="average">—</dd></div>
                     <div><dt>完成時刻</dt><dd id="finish">—</dd></div>
                     <div><dt>已完成行程</dt><dd id="count">—</dd></div>

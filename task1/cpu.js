@@ -50,15 +50,11 @@ function runSchedule(jobs, algorithm) {
 
         const start = Math.max(time, remaining[0].arrival);
 
-        let index = 0;
-
-        if (algorithm === "SJF") {
-            index = findSJFIndex(remaining, start);
-        }
-
-        const job = remaining[index];
-
-        remaining.splice(index, 1);
+        // 只保留已抵達的行程。穩定排序讓同長度時保有原本抵達順序。
+        const queue = remaining.filter(job => job.arrival <= start);
+        if (algorithm === "SJF") queue.sort((a, b) => a.burst - b.burst);
+        const job = queue[0];
+        remaining.splice(remaining.indexOf(job), 1);
         const end = start + job.burst;
         const wait = start - job.arrival;
 
@@ -68,32 +64,16 @@ function runSchedule(jobs, algorithm) {
         }
 
         log += `${job.name}  ${start}～${end}  等待 ${wait}\n`;
-        blocks.push({ name: job.name, start, end });
+        blocks.push({
+            name: job.name, start, end,
+            queue: queue.map(item => ({ name: item.name, left: item.burst, arrival: item.arrival }))
+        });
         time = end;
 
     }
 
     return summarize(jobs, blocks, log);
 }
-
-function findSJFIndex(remaining, start) {
-    let best = 0;
-
-    for (let i = 1; i < remaining.length; i++) {
-
-        if (remaining[i].arrival > start) {
-            break;
-        }
-
-        if (remaining[i].burst < remaining[best].burst) {
-            best = i;
-        }
-
-    }
-
-    return best;
-}
-
 
 function addArrivals(pending, ready, time) {
 
@@ -160,6 +140,8 @@ function runRR(jobs, quantum) {
             addArrivals(pending, ready, time);
         }
 
+        // 先記錄派送前的快照，之後扣掉執行時間時不會改寫過去的佇列。
+        const queue = ready.map(({ name, left, arrival }) => ({ name, left, arrival }));
         // 取出 Ready Queue 中第一個行程
         const job = ready.shift();
 
@@ -170,7 +152,7 @@ function runRR(jobs, quantum) {
         const end = time + duration;
 
         // 記錄這一輪的執行區間
-        blocks.push({ name: job.name, start: time, end });
+        blocks.push({ name: job.name, start: time, end, queue });
 
         // 顯示本輪執行區間
         log += `${job.name}  ${time}～${end}\n`;
@@ -214,10 +196,9 @@ const showLog = document.getElementById("show-log");
 const showCompare = document.getElementById("show-compare");
 const compareView = document.getElementById("compare");
 const methodButtons = document.querySelectorAll("#compare-rows button");
-const theme = document.getElementById("theme");
 
 // 每一格依實際執行時間分配寬度。數字只在區間的起點顯示一次。
-function drawBlock(name, start, end) {
+function drawBlock({ name, start, end }, index) {
     const block = document.createElement("div");
     block.dataset.name = name;
     block.dataset.start = start;
@@ -225,23 +206,149 @@ function drawBlock(name, start, end) {
     block.style.setProperty("--duration", end - start);
 
     const description = `${name}　${start}～${end}，持續 ${end - start} 個時間單位`;
-    block.title = description;
-    block.setAttribute("role", "img");
-    block.setAttribute("aria-label", description);
+    const select = document.createElement("button");
+    select.type = "button";
+    select.title = description + "，點選查看佇列";
+    select.setAttribute("aria-label", description);
+    select.setAttribute("aria-pressed", "false");
+    select.tabIndex = -1;
+    select.onclick = () => selectBlock(index);
+    select.onkeydown = event => {
+        const keys = { ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: segments.length - 1 };
+        if (!Object.hasOwn(keys, event.key)) return;
+        event.preventDefault();
+        selectBlock(keys[event.key]);
+        chart.children[current].firstElementChild.focus({ preventScroll: true });
+    };
 
     const bar = document.createElement("b");
-    bar.textContent = name;
+    const label = document.createElement("span");
+    label.textContent = name;
+    bar.append(label);
     const tick = document.createElement("small");
     tick.textContent = start;
-    block.append(bar, tick);
+    select.append(bar);
+    block.append(select, tick);
     chart.append(block);
 }
+
+const scrub = document.getElementById("cpu-scrub");
+const playSegments = document.getElementById("cpu-play");
+const prevSegment = document.getElementById("cpu-prev");
+const nextSegment = document.getElementById("cpu-next");
+let segments = [];
+let activeAlgorithm;
+let current = 0;
+let playback = null;
+
+function explainDispatch(block, previous) {
+    const { name, start, end, queue } = block;
+    if (name === "Idle") return `目前沒有行程可執行，CPU 閒置 ${end - start} 單位，直到時間 ${end} 有行程抵達。`;
+    if (activeAlgorithm === "RR") {
+        // 加入同一時間抵達的行程後，才會把上一輪未完成的行程放回隊尾。
+        const atBoundary = queue.filter(job => job.arrival === start);
+        const returned = previous?.queue && previous.queue[0].left > previous.end - previous.start;
+        const reason = returned && atBoundary.length
+            ? `${atBoundary.map(job => job.name).join("、")} 在時間 ${start} 抵達，比排回隊尾的 ${previous.name} 早入隊。`
+            : "";
+        const left = queue[0].left - (end - start);
+        return reason + `隊首 ${name} 執行 ${end - start} 單位` +
+            (left ? `，剩 ${left}，排回隊尾。` : "後完成。");
+    }
+    const tied = queue.length > 1 && queue[0].arrival === queue[1].arrival;
+    let rule;
+    if (queue.length === 1) rule = "只有這個行程就緒";
+    else if (activeAlgorithm === "FCFS") rule = tied ? "同時抵達，依輸入順序" : "最早抵達";
+    else if (queue[0].left < queue[1].left) rule = "執行時間最短";
+    else rule = tied ? "同長度且同時抵達，依輸入順序" : "同長度，先抵達者優先";
+    return `${rule}，由 ${name} 執行 ${end - start} 單位直到完成。`;
+}
+
+function drawQueue(block) {
+    const list = document.getElementById("cpu-queue");
+    list.replaceChildren();
+    if (!block.queue) {
+        list.textContent = "空佇列";
+        return;
+    }
+    for (const job of block.queue) {
+        const item = document.createElement("span");
+        item.dataset.name = job.name;
+        item.setAttribute("role", "listitem");
+        const label = document.createElement("b");
+        label.textContent = job.name;
+        item.append(label, "剩 " + job.left);
+        list.append(item);
+    }
+}
+
+function updateControls() {
+    prevSegment.disabled = current === 0;
+    nextSegment.disabled = current === segments.length - 1;
+    playSegments.textContent = playback !== null ? "暫停" : nextSegment.disabled ? "重播" : "播放";
+}
+
+function stopPlayback() {
+    clearInterval(playback);
+    playback = null;
+    updateControls();
+}
+
+function markPending() {
+    stopPlayback();
+    document.getElementById("cpu-pending").hidden = false;
+    state.textContent = "待重新執行";
+    state.classList.add("pending");
+}
+
+function selectBlock(index, automatic = false) {
+    if (!automatic) stopPlayback();
+    const prior = chart.children[current]?.firstElementChild;
+    if (prior) {
+        prior.setAttribute("aria-pressed", "false");
+        prior.tabIndex = -1;
+    }
+    current = Math.max(0, Math.min(index, segments.length - 1));
+    const block = segments[current];
+    const selected = chart.children[current].firstElementChild;
+    selected.setAttribute("aria-pressed", "true");
+    selected.tabIndex = 0;
+
+    // 長排程只捲動時間軸。極長區段讓起點保持可見。
+    const bounds = chart.getBoundingClientRect();
+    const rect = selected.getBoundingClientRect();
+    if (rect.left < bounds.left || rect.right > bounds.right) {
+        chart.scrollLeft += rect.left - bounds.left - Math.max(0, (bounds.width - rect.width) / 2);
+    }
+    scrub.value = current + 1;
+    const interval = `${block.name} · ${block.start}–${block.end}`;
+    scrub.setAttribute("aria-valuetext", `第 ${current + 1} 段，${interval}`);
+    document.getElementById("cpu-position").textContent = `${current + 1} / ${segments.length}`;
+    document.getElementById("cpu-time").textContent = interval;
+    drawQueue(block);
+    document.getElementById("cpu-why").textContent = explainDispatch(block, segments[current - 1]);
+    if (current === segments.length - 1) stopPlayback();
+    else updateControls();
+}
+
+scrub.oninput = () => selectBlock(scrub.valueAsNumber - 1);
+prevSegment.onclick = () => selectBlock(current - 1);
+nextSegment.onclick = () => selectBlock(current + 1);
+playSegments.onclick = () => {
+    if (playback !== null) return stopPlayback();
+    if (current === segments.length - 1) selectBlock(0);
+    playback = setInterval(() => selectBlock(current + 1, true), 1800);
+    updateControls();
+};
+document.addEventListener("visibilitychange", () => {
+    if (document.hidden) stopPlayback();
+});
 
 function showSummary(jobs, algorithm, summary) {
     const { time, average, blocks, finished, waits, log } = summary;
     result.textContent = log;
     chart.replaceChildren();
-    for (const block of blocks) drawBlock(block.name, block.start, block.end);
+    blocks.forEach(drawBlock);
     const shortest = Math.min(...blocks.map(block => block.end - block.start));
     // 短排程可在窄螢幕完整呈現，長排程保留時間刻度的空間。
     const minWidth = time <= 10 ? 29 : time <= 99 ? 36 : 48;
@@ -269,23 +376,45 @@ function showSummary(jobs, algorithm, summary) {
     document.getElementById("average").textContent = average.toFixed(2);
     document.getElementById("finish").textContent = time;
     document.getElementById("count").textContent = finished.size + " / " + jobs.length;
-    const names = { FCFS: "FCFS", SJF: "SJF · 非搶先式", RR: "RR · 時間片 " + quantum.value };
+    const names = { FCFS: "FCFS", SJF: "SJF · 非搶先式", RR: "RR · 時間片 " + quantum.valueAsNumber };
     method.textContent = names[algorithm];
     state.textContent = "模擬完成";
     state.classList.remove("pending");
     chart.scrollLeft = 0;
     result.scrollTop = 0;
+    document.getElementById("cpu-pending").hidden = true;
+    segments = blocks;
+    activeAlgorithm = algorithm;
+    scrub.max = blocks.length;
+    selectBlock(0);
 }
 
 function updateMode() {
     const algorithm = form.elements.algorithm.value;
     quantum.disabled = algorithm !== "RR";
+    validateTimes();
     const descriptions = {
         FCFS: "先到先服務，依抵達順序執行至完成。",
         SJF: "從已抵達的行程中選最短的，執行至完成。",
         RR: "輪流執行一個時間片，未完成就回到隊尾。"
     };
     document.getElementById("description").textContent = descriptions[algorithm];
+}
+
+// 轉成 Number 前先檢查原始文字，避免極小的小數位被捨去。
+function exactInteger(field) {
+    return /^-?\d+(?:\.0+)?$/.test(field.value) && Number.isSafeInteger(field.valueAsNumber);
+}
+
+// form.elements 包含表格外的時間片，切換演算法或重設時一起更新。
+function validateTimes() {
+    for (const field of form.elements) {
+        if (field.type !== "number") continue;
+        const invalid = !field.disabled && field.value !== "" && !exactInteger(field);
+        const label = field === quantum ? "時間片" : field.getAttribute("aria-label");
+        const range = field === quantum ? "1～" + Number.MAX_SAFE_INTEGER : field.min + "～" + field.max;
+        field.setCustomValidity(invalid ? label + "請輸入 " + range + " 的整數，不使用科學記號。" : "");
+    }
 }
 
 function showComparison(summaries, selected, slice) {
@@ -308,6 +437,8 @@ function showComparison(summaries, selected, slice) {
 }
 
 function simulate() {
+    validateTimes();
+    if (!form.reportValidity()) return false;
     const jobs = readJobs();
     const algorithm = form.elements.algorithm.value;
     const slice = quantum.valueAsNumber;
@@ -315,15 +446,16 @@ function simulate() {
     const summaries = {
         FCFS: runSchedule(jobs, "FCFS"),
         SJF: runSchedule(jobs, "SJF"),
-        RR: Number.isInteger(slice) && slice >= 1 ? runRR(jobs, slice) : null
+        RR: exactInteger(quantum) && slice >= 1 ? runRR(jobs, slice) : null
     };
     showSummary(jobs, algorithm, summaries[algorithm]);
     showComparison(summaries, algorithm, slice);
+    return true;
 }
 
 form.onsubmit = function (event) {
     event.preventDefault();
-    simulate();
+    if (!simulate()) return;
     if (window.matchMedia("(max-width: 790px)").matches) {
         document.querySelector(".monitor").scrollIntoView({ block: "start" });
     }
@@ -333,8 +465,7 @@ for (const control of form.elements) {
     if (control.tagName !== "INPUT") continue;
     control.addEventListener("input", () => {
         updateMode();
-        state.textContent = "待重新執行";
-        state.classList.add("pending");
+        markPending();
     });
 }
 
@@ -348,16 +479,13 @@ function selectView(active) {
 showJobs.onclick = () => selectView(showJobs);
 showLog.onclick = () => selectView(showLog);
 showCompare.onclick = () => {
-    if (!form.reportValidity()) return;
-    simulate();
-    selectView(showCompare);
+    if (simulate()) selectView(showCompare);
 };
 for (const button of methodButtons) {
     button.onclick = () => {
         form.elements.algorithm.value = button.dataset.method;
         updateMode();
-        state.textContent = "待重新執行";
-        state.classList.add("pending");
+        markPending();
         form.requestSubmit();
     };
 }
@@ -381,29 +509,32 @@ document.getElementById("reset").onclick = () => {
     simulate();
 };
 
-function applyTheme(mode) {
-    document.documentElement.dataset.theme = mode;
-    const target = mode === "dark" ? "淺色模式" : "深色模式";
-    theme.querySelector("span").textContent = target;
-    theme.setAttribute("aria-label", "切換" + target);
-}
-
-let initialTheme = "dark";
-try {
-    if (localStorage.getItem("oslab-theme") === "light") initialTheme = "light";
-} catch {
-    // 關閉網站儲存空間時仍可切換配色。
-}
-applyTheme(initialTheme);
-theme.onclick = () => {
-    const mode = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
-    applyTheme(mode);
-    try {
-        localStorage.setItem("oslab-theme", mode);
-    } catch {
-        // 此次選擇只在目前頁面生效。
-    }
-};
-
 updateMode();
-simulate();
+if (location.hash === "#practice") {
+    document.getElementById("sample-a").click();
+    selectBlock(1);
+    document.querySelector(".monitor").scrollIntoView({ block: "start" });
+} else {
+    simulate();
+}
+
+// 瀏覽器返回時可能在腳本執行後才還原欄位，避免新設定配上預設的甘特圖。
+function inputSnapshot() {
+    return [form.elements.algorithm.value, ...Array.from(form.elements)
+        .filter(field => field.type === "number").map(field => field.value)].join("|");
+}
+const initialInputs = inputSnapshot();
+window.addEventListener("pageshow", event => {
+    if (event.persisted) return;
+    if (inputSnapshot() === initialInputs) {
+        // 上一頁也可能只還原滑桿，需同步高亮區段、佇列與解說。
+        if (scrub.valueAsNumber !== current + 1) selectBlock(scrub.valueAsNumber - 1);
+        return;
+    }
+    updateMode();
+    if (form.checkValidity()) simulate();
+    else {
+        selectBlock(current);
+        markPending();
+    }
+});

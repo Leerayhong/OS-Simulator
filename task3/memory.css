@@ -174,3 +174,129 @@ button:disabled { opacity: .5; cursor: default; }
     .examples button { padding-inline: 7px; }
     #reset svg { display: none; }
 }
+
+/* 頁框數與缺頁次數的關係。兩種策略使用相同的零起點與刻度。 */
+#trend, #speed, #closeTrend, #anomalyLinks button {
+    border: 1px solid var(--control);
+    border-radius: 8px;
+    color: var(--text);
+    background: var(--field);
+    cursor: pointer;
+    min-height: 35px;
+}
+#trend { color: var(--accent); font-size: 14px; gap: 6px; padding-inline: 11px; margin-right: auto; }
+#trend svg, #closeTrend svg { width: 17px; height: 17px; }
+#speed { padding-inline: 7px; font: 600 14px "Segoe UI", sans-serif; }
+#trend:hover, #speed:hover, #closeTrend:hover, #anomalyLinks button:hover { border-color: var(--accent); }
+#trendDialog {
+    --lru: #bda6ff;
+    background: var(--panel);
+    color: var(--text);
+    border-radius: 18px;
+    border: 1px solid var(--control);
+    width: min(680px, 96vw);
+    max-width: calc(100vw - 20px);
+    max-height: 92dvh;
+    box-shadow: 0 20px 65px #0209165c;
+    padding: clamp(16px, 3vw, 26px);
+    overscroll-behavior: contain;
+}
+[data-theme="light"] #trendDialog { --lru: #6d3bbe; }
+#trendDialog::backdrop { background: #030918bd; }
+#trendTitle { font-size: 21px; }
+#closeTrend { width: 35px; color: var(--muted); }
+#trendDialog p { color: var(--muted); line-height: 1.65; font-size: 14px; }
+#trendHelp { margin-block: 10px 14px; }
+.trend-input {
+    display: flex;
+    align-items: baseline;
+    gap: 14px;
+    padding: 9px 12px;
+    border-radius: 8px;
+    background: var(--field);
+    font-size: 13px;
+    color: var(--muted);
+}
+#trendCount { white-space: nowrap; }
+#trendPages { color: var(--text); font: 600 15px/1.5 Consolas, monospace; }
+#trendChart {
+    --height: clamp(100px, 21vh, 176px);
+    display: grid;
+    grid-template-columns: 52px repeat(8, minmax(0,1fr));
+    margin: 27px 0 16px;
+    font: 600 15px/1.2 Consolas, "Microsoft JhengHei", monospace;
+}
+.trend-labels, #trendChart button {
+    display: grid;
+    grid-template-rows: var(--height) 34px 25px 25px;
+    gap: 0;
+    align-items: center;
+}
+.trend-labels { color: var(--muted); font-size: 13px; }
+.scale { position: relative; height: 100%; }
+.scale span { position: absolute; top: -.55em; left: 0; }
+.scale b { position: absolute; right: 6px; font-weight: 400; }
+.scale b:first-of-type { top: -.55em; }
+.scale b:last-of-type { bottom: -.55em; }
+#trendChart button {
+    grid-template-columns: 1fr;
+    min-width: 0;
+    border-radius: 5px;
+    color: var(--text);
+    font: inherit;
+}
+#trendChart button:hover, #trendChart button:focus-visible { background: var(--field); }
+#trendChart button:focus-visible { outline-offset: -2px; }
+.bars {
+    border-block: 1px solid var(--control);
+    height: 100%;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    gap: clamp(2px, .4vw, 5px);
+    background: linear-gradient(transparent calc(50% - .5px), var(--line) 0 calc(50% + .5px), transparent 0);
+}
+.bars i { width: 25%; border-radius: 3px 3px 0 0; background-color: var(--accent); }
+.bars i + i {
+    background-color: var(--lru);
+    background-image: repeating-linear-gradient(135deg, transparent 0 4px, var(--panel) 4px 5px);
+}
+.fifo-value { color: var(--accent); }
+.lru-value { color: var(--lru); }
+.rising .trend-size { background-color: var(--warm); border-radius: 6px; line-height: 1.7; color: var(--attention); }
+.rising .bars i:first-child { outline: 2px solid var(--attention); outline-offset: 1px; }
+.trend-note { border-top: 1px solid var(--line); padding-top: 15px; }
+.trend-note h3 { margin: 0 0 4px; font-size: 16px; }
+#anomalyLinks { display: flex; flex-wrap: wrap; gap: 8px; }
+#anomalyLinks button {
+    background: var(--soft);
+    color: var(--accent);
+    padding: 7px 12px;
+    margin-top: 12px;
+    font-size: 14px;
+}
+@media (max-width: 630px) {
+    .controls #trend { margin-right: 0; padding-inline: 8px; }
+    .controls .transport { width: 100%; justify-content: space-between; }
+    .transport button { flex: 1; }
+    #speed { padding-inline: 3px; }
+    #trendChart { grid-template-columns: 40px repeat(8, minmax(0,1fr)); font-size: 14px; }
+    .scale span { top: -1.5em; }
+    .trend-input { flex-wrap: wrap; gap: 5px 10px; }
+    #trendPages { font-size: 14px; }
+    .rising .bars i:first-child { outline-width: 1px; }
+    #anomalyLinks button { font-size: 13px; }
+}
+@media (max-width: 380px) {
+    #speed { font-size: 13px; padding: 0; width: 48px; }
+    .transport { gap: 3px; }
+    .transport button { padding-inline: 0; }
+    .transport b { min-width: 44px; font-size: 13px; }
+    #trendDialog { padding: 12px; }
+    #trendChart { font-size: 13px; }
+    .trend-labels { font-size: 12px; }
+}
+@media (max-width: 300px) {
+    .transport { flex-wrap: wrap; }
+    .transport .primary { flex-basis: 100%; }
+}

@@ -99,19 +99,31 @@ function paintColumns() {
         column.title = description + "。點選查看這一步";
     });
 
-    // 只捲動表格，讓頁框標籤留在左側，頁面本身不跟著跳動。
-    const current = columns[cursor - 1].getBoundingClientRect();
+    revealStep(matrix.querySelector('[aria-current="step"]'));
+}
+
+// 回看或用 Shift+Tab 向前移動時，避免固定的頁框標籤遮住焦點。
+function revealStep(selected) {
+    if (!selected) return;
+    const current = selected.getBoundingClientRect();
     const left = matrix.firstElementChild.getBoundingClientRect().right;
     const right = matrix.getBoundingClientRect().right;
     if (current.right > right) matrix.scrollLeft += current.right - right + 4;
     if (current.left < left) matrix.scrollLeft -= left - current.left + 4;
 }
 
+matrix.addEventListener("focusin", event => {
+    if (event.target.matches(".column:focus-visible")) revealStep(event.target);
+});
+window.addEventListener("resize", () => revealStep(
+    matrix.querySelector(".column:focus-visible") || matrix.querySelector('[aria-current="step"]')
+));
+
 function explain(policy, e) {
     const frame = "Frame " + (e.slot + 1);
     if (e.hit) {
         const detail = policy === "FIFO"
-            ? `最初在第 ${e.previousLoad} 步載入，命中不改變進入順序。`
+            ? `上次載入是在第 ${e.previousLoad} 步，命中不改變進入順序。`
             : `最近使用時間由第 ${e.previousUse} 步更新為第 ${e.step} 步。`;
         return `頁 ${e.page} 已在 ${frame}。${detail}`;
     }
@@ -165,7 +177,10 @@ function render() {
     el("previous").disabled = cursor === 1;
     el("next").disabled = end;
     el("diverge").disabled = !split;
-    el("diverge").textContent = split ? "看第 " + split + " 步的差異" : "本組無差異";
+    const criterion = runs[0].size === runs[1].size ? "頁框內容" : "命中狀態";
+    el("diverge").textContent = split
+        ? `看第 ${split} 步的${criterion}差異`
+        : `每一步的${criterion}都相同`;
     play.textContent = timer !== null ? "暫停" : end ? "重播" : "播放";
     play.disabled = pages.length < 2;
     paintColumns();
@@ -183,7 +198,7 @@ function seek(step) {
     render();
 }
 
-function run() {
+function run(preserveStep = false) {
     stop();
     const size = Number(capacity.value);
     let values;
@@ -191,14 +206,17 @@ function run() {
         values = parsePages(input.value);
         if (size === 8 && mode.value !== "both") throw new Error("加一格模式請選 1～7 格。");
     } catch (error) {
-        notice.textContent = error.message + " 下方保留上次結果。";
+        notice.textContent = error.message + " 下方結果未套用目前的輸入。";
         notice.className = "error";
-        render();
-        return;
+        if (runs) render();
+        return false;
     }
-    pages = values;
     const policy = mode.value === "lru" ? "LRU" : "FIFO";
     const comparing = mode.value === "both";
+    // 以相同設定打開趨勢圖時只暫停。若輸入已更動，矩陣與趨勢圖一起更新。
+    const unchanged = preserveStep && runs && runs[0].size === size && runs[0].policy === policy
+        && (runs[0].size === runs[1].size) === comparing && values.join() === pages.join();
+    pages = values;
     runs = [makeRun(policy, size), comparing ? makeRun("LRU", size) : makeRun(policy, size + 1)];
     // 同格數比較框內資料，加一格時比較命中狀態，排除陣列長度的影響。
     split = 1 + runs[0].data.findIndex((e, i) => {
@@ -208,7 +226,8 @@ function run() {
     notice.className = "";
     notice.textContent = pages.length + " 筆存取";
     buildMatrix();
-    seek(pages.length);
+    seek(unchanged ? cursor : pages.length);
+    return true;
 }
 
 el("config").onsubmit = event => { event.preventDefault(); run(); };
@@ -216,7 +235,7 @@ el("config").oninput = () => {
     stop();
     play.textContent = cursor === pages.length ? "重播" : "播放";
     notice.className = "pending";
-    notice.textContent = "待重新執行，下方為上次結果。";
+    notice.textContent = "待重新執行，下方結果未套用目前的輸入。";
 };
 function loadSample(name) {
     input.value = samples[name];
@@ -224,33 +243,128 @@ function loadSample(name) {
     mode.value = name === "belady" ? "fifo" : "both";
     run();
 }
-el("example").onclick = el("reset").onclick = () => loadSample("example");
+el("example").onclick = () => loadSample("example");
+el("reset").onclick = () => {
+    el("speed").value = "1";
+    loadSample("example");
+};
 el("belady").onclick = () => loadSample("belady");
 el("previous").onclick = () => seek(cursor - 1);
 el("next").onclick = () => seek(cursor + 1);
 el("diverge").onclick = () => seek(split);
-play.onclick = () => {
-    if (timer !== null) return seek(cursor);
-    if (cursor === pages.length) cursor = 1;
+function startPlayback() {
+    stop();
     timer = setInterval(() => {
         cursor++;
         if (cursor === pages.length) stop();
         render();
-    }, 1000);
+    }, 1000 / Number(el("speed").value));
     render();
+}
+play.onclick = () => {
+    if (timer !== null) return seek(cursor);
+    if (cursor === pages.length) cursor = 1;
+    startPlayback();
+};
+document.addEventListener("visibilitychange", () => {
+    if (document.hidden && timer !== null) seek(cursor);
+});
+el("speed").onchange = () => {
+    if (timer !== null) startPlayback();
 };
 
-function setTheme(value) {
-    document.documentElement.dataset.theme = value;
-    const label = value === "dark" ? "淺色模式" : "深色模式";
-    el("theme").querySelector("span").textContent = label;
-    el("theme").setAttribute("aria-label", "切換" + label);
+// 趨勢圖共用原本的置換引擎。每個容量都重新跑完整序列，不受播放位置影響。
+const trendDialog = el("trendDialog");
+function showTrend() {
+    if (!run(true)) {
+        notice.scrollIntoView({ block: "nearest" });
+        return;
+    }
+    const series = Array.from({ length: 8 }, (_, i) => ({
+        size: i + 1,
+        fifo: simulate(pages, i + 1, "FIFO").at(-1).faults,
+        lru: simulate(pages, i + 1, "LRU").at(-1).faults
+    }));
+    const anomalies = series.filter((s, i) => i > 0 && s.fifo > series[i - 1].fifo);
+    const chart = el("trendChart");
+    const max = Math.max(...series.map(s => Math.max(s.fifo, s.lru)));
+    el("trendCount").textContent = pages.length + " 筆存取";
+    el("trendPages").textContent = pages.join(" ");
+    chart.innerHTML = `
+        <div class="trend-labels" aria-hidden="true">
+            <span class="scale"><span>缺頁</span><b>${max}</b><b>0</b></span>
+            <span>頁框</span><span class="fifo-value">FIFO</span><span class="lru-value">LRU</span>
+        </div>`;
+    for (const s of series) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.dataset.capacity = s.size;
+        const rising = anomalies.includes(s);
+        button.classList.toggle("rising", rising);
+        const note = rising ? "，FIFO 比少一格時缺頁更多" : "";
+        button.setAttribute("aria-label", `比較 ${s.size} 格，FIFO 缺頁 ${s.fifo} 次，LRU 缺頁 ${s.lru} 次${note}`);
+        button.innerHTML = `
+            <span class="bars" aria-hidden="true">
+                <i style="height: ${s.fifo / max * 100}%"></i>
+                <i style="height: ${s.lru / max * 100}%"></i>
+            </span>
+            <span class="trend-size">${s.size}${rising ? "↑" : ""}</span>
+            <span class="fifo-value">${s.fifo}</span><span class="lru-value">${s.lru}</span>`;
+        button.onclick = () => compareTrend(s.size, "both");
+        chart.append(button);
+    }
+
+    const status = el("trendStatus");
+    const links = el("anomalyLinks");
+    links.replaceChildren();
+    status.classList.toggle("fault", anomalies.length > 0);
+    status.textContent = anomalies.length ? "FIFO 出現 Belady 異常" : "這組序列未出現 Belady 異常";
+    const differences = series.filter(s => s.fifo !== s.lru);
+    let summary;
+    if (anomalies.length) {
+        summary = "↑ 表示頁框多一格，FIFO 的缺頁次數反而上升。點下方按鈕逐步對照。";
+    } else if (!differences.length) {
+        summary = "每一種頁框數下，兩種策略的總缺頁次數都相同。次數相同仍可能換掉不同的頁。";
+    } else {
+        const largest = differences.reduce((a, b) =>
+            Math.abs(a.fifo - a.lru) >= Math.abs(b.fifo - b.lru) ? a : b);
+        const cheaper = largest.fifo < largest.lru ? "FIFO" : "LRU";
+        summary = `從 1 格增至 8 格，兩種策略的缺頁次數都沒有增加。兩者在 ${largest.size} 格時差距最大，${cheaper} 少 ${Math.abs(largest.fifo - largest.lru)} 次缺頁。`;
+    }
+    el("trendSummary").textContent = summary;
+    for (const s of anomalies) {
+        const before = series[s.size - 2];
+        const button = document.createElement("button");
+        button.type = "button";
+        button.dataset.anomaly = before.size;
+        button.textContent = `比較 ${before.size} → ${s.size} 格　缺頁 ${before.fifo} → ${s.fifo} 次`;
+        button.onclick = () => compareTrend(before.size, "fifo");
+        links.append(button);
+    }
+    trendDialog.showModal();
+    trendDialog.scrollTop = 0;
 }
-try { setTheme(localStorage.getItem("oslab-theme") === "light" ? "light" : "dark"); }
-catch { setTheme("dark"); }
-el("theme").onclick = () => {
-    const theme = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
-    setTheme(theme);
-    try { localStorage.setItem("oslab-theme", theme); } catch { /* 停用儲存時仍可切換 */ }
-};
+
+function compareTrend(size, comparison) {
+    trendDialog.close();
+    capacity.value = String(size);
+    mode.value = comparison;
+    run();
+    el("sequence").focus({ preventScroll: true });
+    const panel = document.querySelector(".playback");
+    panel.scrollIntoView({ block: panel.offsetHeight > innerHeight ? "start" : "nearest" });
+}
+el("trend").onclick = showTrend;
+el("closeTrend").onclick = () => trendDialog.close();
+
 run();
+// 上一頁／下一頁可能在腳本執行後才還原表單。用還原的設定同步矩陣。
+window.addEventListener("pageshow", event => {
+    if (event.persisted) return;
+    if (location.hash === "#practice") {
+        loadSample("belady");
+        showTrend();
+    } else if (input.value !== input.defaultValue || capacity.value !== "3" || mode.value !== "both") {
+        run();
+    }
+});
